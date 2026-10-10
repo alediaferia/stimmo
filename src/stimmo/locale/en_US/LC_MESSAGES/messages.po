@@ -1094,7 +1094,7 @@ msgid ""
 msgstr ""
 
 #: src/stimmo/web/templates/about.html:33
-#: src/stimmo/web/templates/base.html:1164
+#: src/stimmo/web/templates/base.html:1178
 msgid "About"
 msgstr ""
 
@@ -1512,37 +1512,41 @@ msgstr ""
 msgid "Milan fair-price check"
 msgstr ""
 
-#: src/stimmo/web/templates/base.html:1158
+#: src/stimmo/web/templates/base.html:1171
 msgid "Fair-price check"
 msgstr ""
 
-#: src/stimmo/web/templates/base.html:1162
+#: src/stimmo/web/templates/base.html:1175
 msgid "Estimate"
 msgstr ""
 
-#: src/stimmo/web/templates/base.html:1163
+#: src/stimmo/web/templates/base.html:1176
+msgid "Buying costs"
+msgstr ""
+
+#: src/stimmo/web/templates/base.html:1177
 msgid "Bookmarklet"
 msgstr ""
 
-#: src/stimmo/web/templates/base.html:1175
+#: src/stimmo/web/templates/base.html:1189
 #: src/stimmo/web/templates/guide.html:33
 msgid "By"
 msgstr ""
 
-#: src/stimmo/web/templates/base.html:1179
+#: src/stimmo/web/templates/base.html:1193
 #: src/stimmo/web/templates/neighborhood_detail.html:37
 #: src/stimmo/web/templates/zone_detail.html:37
 #: src/stimmo/web/templates/zones_index.html:35
 msgid "Zones"
 msgstr ""
 
-#: src/stimmo/web/templates/base.html:1180
+#: src/stimmo/web/templates/base.html:1194
 #: src/stimmo/web/templates/bookmarklet.html:22
 #: src/stimmo/web/templates/privacy.html:8
 msgid "Privacy"
 msgstr ""
 
-#: src/stimmo/web/templates/base.html:1181
+#: src/stimmo/web/templates/base.html:1195
 msgid "Requests &amp; feedback"
 msgstr ""
 
