@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import importlib.util
+import os
 import subprocess
 import sys
 from pathlib import Path
@@ -118,6 +119,14 @@ def test_previous_bump_commit_is_ignored():
 
 
 def test_end_to_end_on_a_real_repository(tmp_path, monkeypatch):
+    # Run from a git hook, GIT_DIR / GIT_INDEX_FILE / GIT_WORK_TREE point at the
+    # real repository and would win over cwd: clear them so nothing below can
+    # touch it.
+    for var in [v for v in os.environ if v.startswith("GIT_")]:
+        monkeypatch.delenv(var)
+    monkeypatch.setenv("GIT_CONFIG_NOSYSTEM", "1")
+    monkeypatch.setenv("GIT_CEILING_DIRECTORIES", str(tmp_path.parent))
+
     def git(*args):
         subprocess.run(["git", *args], cwd=tmp_path, check=True, capture_output=True)
 
