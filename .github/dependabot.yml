@@ -20,6 +20,13 @@ updates:
       interval: "weekly"
       day: "monday"
     labels: ["dependencies", "loop:product"]
+    # A Python runtime change (3.13-slim -> 3.14-slim) is never a Dependabot PR: Dependabot bumps
+    # only the runtime stage, which then cannot run the builder stage's virtualenv (#98). The
+    # factory's Dependabot triage owns it instead ("7. Python runtime readiness" in
+    # .claude/commands/dependabot-triage.md), as one T2 PR that moves both stages together.
+    ignore:
+      - dependency-name: "python"
+        update-types: ["version-update:semver-major", "version-update:semver-minor"]
 
   # Actions are pinned to commit SHAs (security audit, #81). Dependabot keeps the pin and the
   # version comment together. Never T0: a workflow change is reviewed by a human.

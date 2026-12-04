@@ -32,7 +32,7 @@ that did not merge.
 List open PRs by `dependabot[bot]`. For each, record: title, files changed, head SHA, age,
 mergeable state, and the conclusion of every check run at the head SHA
 (`repos/alediaferia/stimmo/commits/{sha}/check-runs`). If none are open, say
-"No Dependabot PRs open." and stop.
+"No Dependabot PRs open." and stop, unless step 7 is due this run: then do step 7 alone.
 
 ## 2. Tier
 
@@ -115,6 +115,53 @@ If a fix PR from an earlier run is open, check its CI and update it; never open 
 A PR whose verdict has been "ready to merge" for 14 days or more, or "decision needed" for 7, goes
 at the top of the summary: the Monday heartbeat lists it in the owner queue.
 
+## 7. Python runtime readiness (first run of each month)
+
+Moving the Python runtime is the factory's job, not the owner's. Dependabot is told to ignore
+`python` minor and major tags (`.github/dependabot.yml`), because its PR moves only the
+`runtime` stage of the `Dockerfile`. The `builder` stage then still builds a virtualenv for the
+old Python, and the image does not start (#98). Run this step on the first run of each calendar
+month, whether or not any Dependabot PR is open.
+
+**Target.** The current runtime is the Python in the `builder` image tag
+(`ghcr.io/astral-sh/uv:python3.X-bookworm-slim`). The target is the next minor, 3.(X+1). Go one
+minor at a time, never skipping one. Stop at "not yet" unless all of these hold:
+
+1. 3.(X+1) has a final release (not alpha, beta or rc) on python.org, and both images exist:
+   `python:3.(X+1)-slim` and `ghcr.io/astral-sh/uv:python3.(X+1)-bookworm-slim`.
+2. Every runtime dependency in `uv.lock` (`uv export --frozen --no-dev`) has a cp3(X+1) wheel
+   for `manylinux` x86_64, or is pure Python or abi3, **either at its locked version or at a
+   newer release** that `uv lock --upgrade-package <name>` can reach within the constraints in
+   `pyproject.toml`. List any package that has neither by name and version. The geo stack
+   (numpy, shapely, pyproj, pyogrio, pandas, geopandas) is usually last.
+3. On a branch, with only the upgrades that point 2 needs, `uv sync --python 3.(X+1)
+   --all-extras --dev` installs without building anything from source, and
+   `uv run --python 3.(X+1) pytest`, `uv run ruff check` and `uv run ruff format --check` pass.
+
+**Not yet.** Keep one open issue titled `Python 3.(X+1) runtime readiness`, labelled
+`loop:product` and `tier:t2`. Create it the first time, then edit it each month; never open a
+second one. It lists the date checked, what is blocking (the failed point, and the packages from
+point 2 by name and version), and the upstream release that would unblock each package where one
+is named. Nothing else happens. Close it when the upgrade PR merges.
+
+**Ready.** Open one PR from `claude/python-3.(X+1)-runtime`. It is T2 and is never merged by the
+factory. It holds, in one PR:
+
+- `Dockerfile`: the `builder` and `runtime` stages moved to 3.(X+1) **together**.
+- `uv.lock`: only the upgrades that point 2 needed, each listed in the body with its reason.
+- `pyproject.toml`: add the `Programming Language :: Python :: 3.(X+1)` classifier. Leave the
+  `requires-python` floor and `.python-version` (the Python CI tests on) as they are. Raising
+  either is a separate T2 decision. Say so in the body.
+- The body: the readiness evidence from points 1–3, and the test result under 3.(X+1). Say
+  whether the image was built. If this environment has a Docker daemon, run `docker build .` and
+  `docker run --rm <image> python -c "import stimmo.web.app"`. If it does not, say so: the first
+  real build is then the next release, so recommend tagging soon after the merge and watching it.
+
+Title `build(docker): move the Python runtime to 3.(X+1)`, labels `dependencies`,
+`loop:product`, `tier:t2`. Assign it to `alediaferia` and request their review. Link it from the
+readiness issue. If the PR is already open, check its CI and keep it current. Never open a
+second one.
+
 ## Output
 
 End the run with one line per PR, oldest first:
@@ -122,3 +169,7 @@ End the run with one line per PR, oldest first:
 `#N <dependency> <from> → <to> · tier · verdict · link to fix PR if any`
 
 then one line with the counts: ready, needs a fix (with the fix PR), decision needed, waiting.
+
+In a run that did step 7, add one more line:
+`Python runtime 3.X → 3.(X+1) · not yet (<what blocks>) | upgrade PR #N` with a link to the
+issue or the PR.
