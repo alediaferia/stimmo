@@ -252,7 +252,20 @@ jobs:
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803  # v6
 
+      # SBOM of the public source tree (Python dependencies from uv.lock), never of the image:
+      # the image also carries private editorial content, and release assets are public.
+      - name: Generate SBOM
+        uses: anchore/sbom-action@dfcb83b97731532d72be422cbc51ee64adb6fd56  # v0.24.4
+        with:
+          path: .
+          format: spdx-json
+          output-file: stimmo-${{ github.ref_name }}.spdx.json
+          upload-artifact: false
+          upload-release-assets: false
+
       - name: Create GitHub Release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: gh release create ${{ github.ref_name }} --verify-tag --generate-notes
+        run: |
+          gh release create ${{ github.ref_name }} --verify-tag --generate-notes \
+            stimmo-${{ github.ref_name }}.spdx.json
