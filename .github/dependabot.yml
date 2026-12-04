@@ -1,11 +1,31 @@
-# To get started with Dependabot version updates, you'll need to specify which
-# package ecosystems to update and where the package manifests are located.
-# Please see the documentation for all configuration options:
-# https://docs.github.com/code-security/dependabot/dependabot-version-updates/configuration-options-for-the-dependabot.yml-file
+# Dependency updates for the software factory's product loop (see CONTRIBUTING.md, "How work
+# flows"). Dependabot is the only update bot: Renovate was configured but never installed, so its
+# config was removed rather than left to drift.
+#
+# Tiering (CONTRIBUTING.md, "How work flows"): patch updates to Python packages and the Docker
+# base images are T0; minor and major updates, and every GitHub Actions update, are T1.
 
 version: 2
 updates:
-  - package-ecosystem: "uv" # See documentation for possible values
-    directory: "/" # Location of package manifests
+  - package-ecosystem: "uv"
+    directory: "/"
     schedule:
       interval: "weekly"
+      day: "monday"
+    labels: ["dependencies", "loop:product"]
+
+  - package-ecosystem: "docker"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+    labels: ["dependencies", "loop:product"]
+
+  # Actions are pinned to commit SHAs (security audit, #81). Dependabot keeps the pin and the
+  # version comment together. Never T0: a workflow change is reviewed by a human.
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+    labels: ["dependencies", "loop:security"]

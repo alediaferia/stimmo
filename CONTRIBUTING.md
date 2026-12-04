@@ -24,6 +24,22 @@ Two hooks are active: `gitleaks` (secret scanning, runs on `pre-commit`) and `co
 - **The OMI band is the spine.** There is no comparable-listings logic — the absence is by design.
 - **User-facing docs track the engine.** Any change under `src/stimmo/valuation/` that adds, removes, or renames a coefficient — or otherwise alters something quoted in the methodology copy — must be paired with the corresponding update to `src/stimmo/web/templates/about.html` (notably the pipeline step 05 description and the "no machine learning" principle block, which both enumerate the coefficient set). Pure magnitude tweaks that don't change the enumeration do not need a docs change.
 
+## How work flows
+
+stimmo is run as a small software factory: recurring loops (rules and costs, market data,
+valuation calibration, content and search, product improvement, security) each open issues or
+pull requests, and every change is assigned a review tier up front.
+
+| Tier | Covers | What happens |
+|---|---|---|
+| T0 | Dependabot patch updates to Python packages and Docker base images | Lowest-risk tier: reviewed in bulk, may merge without a line-by-line read once CI is green |
+| T1 | Minor dependency and GitHub Actions updates, data refreshes, cited benchmark updates, bug fixes, small features, security fixes | Pull request, reviewed by the maintainer |
+| T2 | Statutory rate changes, any coefficient change in `valuation/adjustments.py`, new public routes, anything that relaxes an invariant, major upgrades | A short decision brief first; then built as T1 |
+
+Issues and PRs carry a `loop:*` label (`rules`, `market`, `calibration`, `content`, `product`,
+`security`) and a `tier:*` label (`t0`, `t1`, `t2`). Nothing reaches production except a merged
+PR and a release tag, which the VPS pulls; no automation deploys directly.
+
 ## Commit messages
 
 Commits must follow [Conventional Commits](https://www.conventionalcommits.org/):
