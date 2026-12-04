@@ -6,9 +6,11 @@ description: Triage every open Dependabot PR in stimmo — rebase, review, fix o
 
 Loop 5 (product improvement) of the software factory, run twice a week by a scheduled task
 (Monday afternoon, after Dependabot's Monday batch has had its CI, and Thursday). The tiers are in
-`CONTRIBUTING.md`, "How work flows". This run does not replace them: it makes sure that **every
-open Dependabot PR leaves the run in a known state**, so the owner's queue holds only PRs that
-are ready for a decision.
+`CONTRIBUTING.md`, "How work flows". This run makes sure that **every open Dependabot PR
+leaves the run in a known state**. It assesses each PR's risk itself and merges the low-risk ones
+without asking (step 5). It verifies the medium- and high-risk ones by running the site locally
+(step 6), so the owner hears only about PRs that already carry a full assessment and need a
+yes or no.
 
 Patch updates to Python packages and Docker images are T0 and merge themselves
 (`.github/workflows/dependabot-automerge.yml`). This run handles everything else, and the T0 PRs
@@ -18,8 +20,10 @@ that did not merge.
 
 - Use `gh api` (REST) only. Work on `alediaferia/stimmo`; this repository is public, so nothing
   from `stimmo-growth` or `stimmo-content` goes into a comment, PR or commit here.
-- **Never merge a T1 or T2 PR, never push to `main`, never push to a `dependabot/*` branch.**
-  A push to Dependabot's branch stops Dependabot from rebasing it; a fix goes on its own branch.
+- **Merge only what step 5 rates low risk, and only through its gates.** Never merge a medium-
+  or high-risk PR, a T2 PR or the Python runtime PR from step 9. Never push to `main`, never push
+  to a `dependabot/*` branch: a push there stops Dependabot from rebasing it, and a fix goes on
+  its own branch.
 - Never skip, disable or loosen a test, a check, `pip-audit` or a pinned SHA to get green.
 - **One comment per PR, kept up to date.** The triage comment starts with
   `<!-- factory:dependabot-triage -->`. If one exists, edit it
@@ -32,7 +36,7 @@ that did not merge.
 List open PRs by `dependabot[bot]`. For each, record: title, files changed, head SHA, age,
 mergeable state, and the conclusion of every check run at the head SHA
 (`repos/alediaferia/stimmo/commits/{sha}/check-runs`). If none are open, say
-"No Dependabot PRs open." and stop, unless step 7 is due this run: then do step 7 alone.
+"No Dependabot PRs open." and stop, unless step 9 is due this run: then do step 9 alone.
 
 ## 2. Tier
 
@@ -79,16 +83,87 @@ Write the triage comment:
 <!-- factory:dependabot-triage -->
 **Factory triage — <date>** · tier:<t0|t1|t2>
 
-**Verdict:** ready to merge | needs a fix (#N) | decision needed | waiting on rebase
+**Risk:** low | medium | high, with the one-line reason
+**Verdict:** merged by the factory | verified locally, ready for your decision | needs a fix (#N) | decision needed | waiting on rebase
 **What changed that matters to stimmo:** 1–4 bullets, each naming the stimmo file it touches, or
 "nothing in the release notes touches stimmo's usage" with the list of call sites checked.
-**Checked:** release notes link(s); call sites; CI at <short sha>.
+**Checked:** release notes link(s); call sites; CI at <short sha>; for medium/high, the local
+verification of step 6 (suite, pip-audit, page diff, browser flows).
 ```
 
-"Ready to merge" means: green CI at the head SHA, release notes read, no breaking change that
-touches stimmo. Say so only when all three hold.
+The release notes and call sites must be read, with no breaking change that touches stimmo,
+before a PR can be rated anything but high.
 
-## 5. Fix (red PRs)
+## 5. Risk, and merging the low-risk ones
+
+Rate every green PR. A PR that fits two rows takes the higher one.
+
+| Risk | What fits |
+|---|---|
+| **Low** | A dev or test-only Python package (`[dependency-groups] dev`, not in `uv export --no-dev`). A GitHub Action whose new version ran green in PR CI (`ci.yml`, `security.yml`), and whose uses in workflows PR CI never runs (`release.yml`, `rates-freshness.yml`) pass only inputs that PR CI also exercised: setup-uv with no inputs or `enable-cache` qualifies; a `checkout` with `repository`, `token` and `path` in `release.yml` does not, because no PR job runs that combination. Lockfile changes only to dev packages. |
+| **Medium** | A minor of a runtime Python package, or a change to any runtime transitive dependency (check the lockfile diff, as #105 moved Starlette 1.3 → 1.10). A GitHub Action used only in `release.yml` or another workflow that PR CI never runs, or used there with inputs PR CI does not exercise, since its first real run is a release. Step 6's site checks do not cover it: say so, recommend merging just before a release, and watch that release. |
+| **High** | Every T2 (runtime major, Python runtime, `requires-python`). Anything whose release notes list a breaking change that touches a stimmo call site. A security-relevant runtime package (auth, crypto, parsing of user input) with a behaviour change. |
+
+**Merge a low-risk PR yourself, without notifying the owner,** only when all of these hold:
+
+1. Every check run at the head SHA succeeded. If the `Security` workflow (`deps-audit`) did not
+   run there, because the PR predates it, run the same audit locally on the merge result:
+   `uv export --frozen --all-extras --all-groups --no-emit-project --format requirements-txt`, then
+   `uvx pip-audit==2.10.1 --strict --disable-pip --require-hashes -r <file>`.
+2. `mergeable_state` is `clean`. If the PR changes `uv.lock` and its base is behind `main`, merge
+   `origin/main` and the PR branch in a local worktree. Then run `uv sync --frozen --all-extras
+   --dev`, `uv run ruff check`, `uv run ruff format --check` and `uv run pytest` there: the PR's
+   CI tested the old base.
+3. The review in step 4 found no breaking change that touches stimmo.
+
+Merge with `PUT repos/alediaferia/stimmo/pulls/{n}/merge`, `merge_method=squash` and
+`sha=<head sha>`, so a push after the check makes the merge fail instead of landing untested
+code. Set the triage comment's verdict to "merged by the factory". If the merge leaves another
+Dependabot PR conflicted, that is expected: Dependabot rebases it, and the next run picks it up.
+
+## 6. Verify the medium- and high-risk ones locally
+
+Do not merge them. Verify them, so the owner can decide from the comment alone.
+
+1. In a worktree of `origin/main` merged with the PR branch, run the checks in step 5, point 2,
+   and the `pip-audit` in point 1.
+2. Run the site twice, side by side: `main` and the merge result, each with
+   `STIMMO_CONTENT_DIR` pointing at a checkout of the private content repo's `content/`
+   directory (read-only, never copied into this repository or a comment), on separate
+   `STIMMO_PORT`s.
+3. Fetch every `<loc>` in `main`'s `/sitemap.xml`, plus `/it/`, `/en/`, every guide, a 404 path
+   and `POST /{lang}/import` with a small and an over-limit body, from both servers. Compare the
+   status codes and the bodies, after replacing the host and port in absolute URLs. Any
+   difference is named in the comment.
+4. In a browser (Playwright's Chromium in a cloud run; the owner's browser when the run has their
+   computer), on both servers: load the home page, a zone page, a neighbourhood page, a guide and
+   the cost calculator with a query string, then submit the estimate form for a Milan address.
+   Collect console errors and every 4xx/5xx from the app. In a cloud run, Nominatim is usually not
+   reachable: fill the hidden `lat`/`lon` fields so the estimate skips geocoding. Compare the
+   zone, the euro figures and the verdict between the two servers, and take a screenshot of the
+   result page.
+5. `POST /mcp` an `initialize` request to both servers and compare.
+6. **Screenshots, linked from the PR as confirmation.** Every PR left for the owner's decision
+   gets screenshots of its merge-result build from the `dependabot-screenshots.yml` workflow,
+   which runs on every Dependabot PR that touches `uv.lock`, `pyproject.toml` or the
+   `Dockerfile`. For any other PR, or to refresh after a rebase, dispatch it with
+   `gh api -X POST repos/alediaferia/stimmo/actions/workflows/dependabot-screenshots.yml/dispatches
+   -f ref=main -f inputs[pr]=<N>`. It runs the app with only the synthetic guide in
+   `scripts/screenshots/`, never the private content, takes home, the estimate result, a zone
+   page with its map, a neighbourhood page, the cost calculator (IT and EN) and the guide at
+   1280×900 with `deviceScaleFactor: 2`, and fails on any non-200 page or app error. Its artifact
+   `screenshots-pr-<N>-<sha>` (with `report.json`) is kept 30 days. Download it and look at each
+   image, then link the run and the artifact from the triage comment, with the head SHA it was
+   taken at. **Never commit screenshots to any branch.** A red screenshot run is a finding: name
+   it in the comment. A PR with no browser-visible change, such as an Action used only in
+   `release.yml`, says "no screenshots: the change is not visible in the site" instead.
+
+Set the verdict to "verified locally, ready for your decision" when nothing differs. Otherwise set
+it to "decision needed", with what differs. Put the recommendation (merge, wait, or pin with a
+reason) in the comment. List the PR in the run's summary: these are the only PRs the owner hears
+about.
+
+## 7. Fix (red PRs)
 
 Read the failed job logs and find the cause. Then:
 
@@ -110,12 +185,13 @@ Read the failed job logs and find the cause. Then:
 
 If a fix PR from an earlier run is open, check its CI and update it; never open a second one.
 
-## 6. Age
+## 8. Age
 
-A PR whose verdict has been "ready to merge" for 14 days or more, or "decision needed" for 7, goes
-at the top of the summary: the Monday heartbeat lists it in the owner queue.
+A PR whose verdict has been "verified locally, ready for your decision" for 14 days or more, or
+"decision needed" for 7, goes at the top of the summary: the Monday heartbeat lists it in the owner
+queue.
 
-## 7. Python runtime readiness (first run of each month)
+## 9. Python runtime readiness (first run of each month)
 
 Moving the Python runtime is the factory's job, not the owner's. Dependabot is told to ignore
 `python` minor and major tags (`.github/dependabot.yml`), because its PR moves only the
@@ -168,8 +244,10 @@ End the run with one line per PR, oldest first:
 
 `#N <dependency> <from> → <to> · tier · verdict · link to fix PR if any`
 
-then one line with the counts: ready, needs a fix (with the fix PR), decision needed, waiting.
+then one line with the counts: merged by the factory, verified and waiting for the owner, needs a
+fix (with the fix PR), decision needed, waiting on rebase. The owner reads only the PRs that are not
+merged; a run that merged everything and has nothing for the owner says so in one line.
 
-In a run that did step 7, add one more line:
+In a run that did step 9, add one more line:
 `Python runtime 3.X → 3.(X+1) · not yet (<what blocks>) | upgrade PR #N` with a link to the
 issue or the PR.
