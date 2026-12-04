@@ -1,0 +1,141 @@
+name: Release (dependency patch)
+
+# The software factory's fast release path (CONTRIBUTING.md, "Releases"). When the only
+# unreleased changes that reach the image are Dependabot bumps of runtime dependencies, this cuts
+# a patch release by itself and gets it live, so a batch of merged updates does not wait for the
+# weekly release PR. Anything else that reaches the image (code, a hand-written dependency
+# change) is left to that weekly PR, which the owner merges: scripts/release_plan.py decides.
+#
+# Hourly, and only once main has been quiet for 30 minutes, so a batch of merges ships as one
+# release. Gates, all of them before anything is pushed:
+#   - no open `ci-failure` issue, and no open issue labelled `release:hold` (the owner's switch);
+#   - lint, the full test suite and pip-audit pass on exactly the commit being released.
+# Then: `cz bump --increment PATCH`, push the bump commit and the tag to main together, dispatch
+# release.yml on the tag (a tag pushed with GITHUB_TOKEN does not trigger it), and follow that run
+# to the end: release.yml's verify-live job checks stimmo.it serves the new version. A red run of
+# this workflow or of Release opens a ci-failure issue (main-ci-watch.yml), which also stops the
+# next hourly run until it is closed.
+
+on:
+  schedule:
+    - cron: "37 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  actions: write
+  issues: read
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803  # v6
+        with:
+          ref: main
+          fetch-depth: 0
+
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d  # v10.4.0
+
+      - name: Decide
+        id: plan
+        run: |
+          set -euo pipefail
+          uv run --frozen python scripts/release_plan.py | tee -a "$GITHUB_STEP_SUMMARY"
+          uv run --frozen python scripts/release_plan.py --format github-output >> "$GITHUB_OUTPUT"
+
+      - name: Gates
+        id: gate
+        if: steps.plan.outputs.decision == 'patch'
+        env:
+          EVENT: ${{ github.event_name }}
+        run: |
+          set -euo pipefail
+          go=true
+          age=$(( $(date +%s) - $(git log -1 --format=%ct HEAD) ))
+          if [[ "$EVENT" == schedule && $age -lt 1800 ]]; then
+            echo "main changed $((age / 60)) min ago; waiting for 30 quiet minutes." | tee -a "$GITHUB_STEP_SUMMARY"
+            go=false
+          fi
+          # This workflow's own ci-failure issue: retry only once main has moved since the issue
+          # was last updated (a fix may have landed); a green run then closes it. With nothing new
+          # on main the result would be the same, so the run cancels itself rather than finishing
+          # green, which would close the issue without a fix.
+          own_updated=$(gh issue list --label ci-failure --state open --json title,updatedAt \
+            --jq "map(select(.title == \"main CI failing: $GITHUB_WORKFLOW\")) | .[0].updatedAt // empty")
+          if [[ -n "$own_updated" ]]; then
+            if [[ $(git log -1 --format=%ct HEAD) -le $(date -d "$own_updated" +%s) ]]; then
+              echo "Own ci-failure issue open and main unchanged since; cancelling." | tee -a "$GITHUB_STEP_SUMMARY"
+              gh run cancel "$GITHUB_RUN_ID"
+              sleep 300
+              exit 1
+            fi
+            echo "Own ci-failure issue open, but main moved since: retrying." | tee -a "$GITHUB_STEP_SUMMARY"
+          fi
+          failing=$(gh issue list --label ci-failure --state open --json title \
+            --jq "map(select(.title != \"main CI failing: $GITHUB_WORKFLOW\")) | length")
+          if [[ $failing -gt 0 ]]; then
+            echo "$failing open ci-failure issue(s); not releasing." | tee -a "$GITHUB_STEP_SUMMARY"
+            go=false
+          fi
+          hold=$(gh issue list --label release:hold --state open --json number --jq length)
+          if [[ $hold -gt 0 ]]; then
+            echo "An open release:hold issue pauses automatic releases." | tee -a "$GITHUB_STEP_SUMMARY"
+            go=false
+          fi
+          echo "go=$go" >> "$GITHUB_OUTPUT"
+
+      - name: Lint, test and audit the commit being released
+        if: steps.gate.outputs.go == 'true'
+        run: |
+          set -euo pipefail
+          uv sync --frozen --all-groups
+          uv run --frozen pybabel compile -d src/stimmo/locale
+          uv run --frozen ruff check
+          uv run --frozen ruff format --check
+          uv run --frozen pytest -q
+          uv export --frozen --all-extras --all-groups --no-emit-project \
+            --format requirements-txt -o "$RUNNER_TEMP/requirements.txt"
+          uvx pip-audit==2.10.1 --strict --disable-pip --require-hashes \
+            -r "$RUNNER_TEMP/requirements.txt"
+
+      - name: Bump, tag and push
+        id: bump
+        if: steps.gate.outputs.go == 'true'
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          # The compiled catalogs above are git-ignored, so the tree is clean for cz.
+          uv run --frozen cz bump --increment PATCH --yes
+          tag=$(git describe --tags --exact-match HEAD)
+          # Atomic: the bump commit and its tag land together, or neither does (e.g. main moved).
+          git push --atomic origin HEAD:refs/heads/main "refs/tags/$tag"
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          echo "Cut $tag." | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - name: Run the release and follow it
+        if: steps.gate.outputs.go == 'true'
+        env:
+          TAG: ${{ steps.bump.outputs.tag }}
+        run: |
+          set -euo pipefail
+          gh workflow run release.yml --ref "$TAG"
+          run_id=""
+          for _ in $(seq 1 20); do
+            sleep 6
+            run_id=$(gh run list --workflow release.yml --branch "$TAG" --limit 1 \
+              --json databaseId --jq '.[0].databaseId // empty')
+            [[ -n "$run_id" ]] && break
+          done
+          [[ -n "$run_id" ]] || { echo "::error::Release run for $TAG did not start."; exit 1; }
+          echo "Release run: https://github.com/$GH_REPO/actions/runs/$run_id" | tee -a "$GITHUB_STEP_SUMMARY"
+          gh run watch "$run_id" --interval 30 --exit-status > /dev/null

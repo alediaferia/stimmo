@@ -1,0 +1,73 @@
+name: Release (tag merged release PR)
+
+# The weekly release train (CONTRIBUTING.md, "Releases"): a scheduled run opens a release PR whose
+# single commit is `cz bump`'s ("bump: version A → B"). Merging it is the owner's approval to
+# deploy. This workflow then tags the merged commit and runs release.yml on the tag, the same way
+# release-auto.yml does: a tag pushed with GITHUB_TOKEN would not trigger release.yml by itself.
+#
+# Only a human push to main can trigger this (pushes made with GITHUB_TOKEN, like
+# release-auto.yml's own bump commit, never start workflows), and only a bump commit acts.
+
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: write
+  actions: write
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  tag:
+    if: >-
+      startsWith(github.event.head_commit.message, 'bump: version ')
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803  # v6
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d  # v10.4.0
+
+      - name: Tag the bump commit
+        id: tag
+        run: |
+          set -euo pipefail
+          tag="v$(uv version --short)"
+          if git ls-remote --exit-code --tags origin "refs/tags/$tag" > /dev/null; then
+            # Someone tagged by hand (the old `git push origin vX.Y.Z` flow); that push already
+            # started release.yml.
+            echo "$tag already exists; nothing to do." | tee -a "$GITHUB_STEP_SUMMARY"
+            echo "tag=" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          git tag "$tag" "$GITHUB_SHA"
+          git push origin "refs/tags/$tag"
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          echo "Tagged $tag." | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - name: Run the release and follow it
+        if: steps.tag.outputs.tag != ''
+        env:
+          TAG: ${{ steps.tag.outputs.tag }}
+        run: |
+          set -euo pipefail
+          gh workflow run release.yml --ref "$TAG"
+          run_id=""
+          for _ in $(seq 1 20); do
+            sleep 6
+            run_id=$(gh run list --workflow release.yml --branch "$TAG" --limit 1 \
+              --json databaseId --jq '.[0].databaseId // empty')
+            [[ -n "$run_id" ]] && break
+          done
+          [[ -n "$run_id" ]] || { echo "::error::Release run for $TAG did not start."; exit 1; }
+          echo "Release run: https://github.com/$GH_REPO/actions/runs/$run_id" | tee -a "$GITHUB_STEP_SUMMARY"
+          gh run watch "$run_id" --interval 30 --exit-status > /dev/null

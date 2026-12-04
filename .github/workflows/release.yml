@@ -4,9 +4,14 @@ on:
   push:
     tags:
       - "v[0-9]+.[0-9]+.[0-9]+"
+  # A tag pushed by a workflow with GITHUB_TOKEN does not trigger the push above, so the factory's
+  # release workflows (release-auto.yml, release-tag.yml) dispatch this one on the tag instead
+  # (`gh workflow run release.yml --ref vX.Y.Z`). Run it by hand the same way; never on a branch.
+  workflow_dispatch:
 
 jobs:
   test:
+    if: startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803  # v6
@@ -261,3 +266,38 @@ jobs:
         run: |
           gh release create ${{ github.ref_name }} --verify-tag --generate-notes \
             stimmo-${{ github.ref_name }}.spdx.json
+
+  # The VPS pulls :latest within ~5 minutes and rolls back by itself if the container is
+  # unhealthy. This job checks from the outside that the new version is what stimmo.it serves
+  # (base.html stamps every page with "stimmo · vX.Y.Z") and that the main page families answer.
+  # A failure here is a red Release run, which main-ci-watch.yml turns into a ci-failure issue.
+  verify-live:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions: {}
+    env:
+      TAG: ${{ github.ref_name }}
+    steps:
+      - name: Wait for stimmo.it to serve this release
+        run: |
+          set -uo pipefail
+          for i in $(seq 1 50); do
+            if curl -fsS --max-time 20 https://stimmo.it/it/ | grep -qF "stimmo · ${TAG} ·"; then
+              echo "stimmo.it serves ${TAG} (after ~$(( (i - 1) * 30 ))s)."
+              exit 0
+            fi
+            sleep 30
+          done
+          echo "::error::stimmo.it still does not serve ${TAG} after 25 minutes. The VPS may have rolled back an unhealthy container; see deploy/README.md."
+          exit 1
+
+      - name: Check the main page families
+        run: |
+          set -euo pipefail
+          for path in /it/ /en/ /it/zones /it/milano/brera-prezzi-al-mq \
+                      /it/costi-acquisto-casa-milano /sitemap.xml /robots.txt; do
+            code=$(curl -sS -o /dev/null -w '%{http_code}' --max-time 20 "https://stimmo.it${path}")
+            echo "${code} ${path}"
+            [[ "$code" == 200 ]] || { echo "::error::${path} answered ${code}"; exit 1; }
+          done
