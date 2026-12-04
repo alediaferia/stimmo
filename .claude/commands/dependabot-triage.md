@@ -100,8 +100,8 @@ Rate every green PR. A PR that fits two rows takes the higher one.
 
 | Risk | What fits |
 |---|---|
-| **Low** | A dev or test-only Python package (`[dependency-groups] dev`, not in `uv export --no-dev`). A GitHub Action whose every changed use runs in PR CI (`ci.yml`, `security.yml`), so the green checks at the head SHA ran the new version. Lockfile changes only to dev packages. |
-| **Medium** | A minor of a runtime Python package, or a change to any runtime transitive dependency (check the lockfile diff, as #105 moved Starlette 1.3 → 1.10). A GitHub Action used only in `release.yml` or another workflow that PR CI never runs, since its first real run is a release. |
+| **Low** | A dev or test-only Python package (`[dependency-groups] dev`, not in `uv export --no-dev`). A GitHub Action whose new version ran green in PR CI (`ci.yml`, `security.yml`), and whose uses in workflows PR CI never runs (`release.yml`, `rates-freshness.yml`) pass only inputs that PR CI also exercised: setup-uv with no inputs or `enable-cache` qualifies; a `checkout` with `repository`, `token` and `path` in `release.yml` does not, because no PR job runs that combination. Lockfile changes only to dev packages. |
+| **Medium** | A minor of a runtime Python package, or a change to any runtime transitive dependency (check the lockfile diff, as #105 moved Starlette 1.3 → 1.10). A GitHub Action used only in `release.yml` or another workflow that PR CI never runs, or used there with inputs PR CI does not exercise, since its first real run is a release. Step 6's site checks do not cover it: say so, recommend merging just before a release, and watch that release. |
 | **High** | Every T2 (runtime major, Python runtime, `requires-python`). Anything whose release notes list a breaking change that touches a stimmo call site. A security-relevant runtime package (auth, crypto, parsing of user input) with a behaviour change. |
 
 **Merge a low-risk PR yourself, without notifying the owner,** only when all of these hold:
