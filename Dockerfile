@@ -7,7 +7,7 @@ COPY src/ ./src/
 RUN uv sync --frozen --no-dev \
     && uv run --no-dev pybabel compile -d src/stimmo/locale
 
-FROM python:3.13-slim AS runtime
+FROM python:3.15-slim AS runtime
 
 RUN apt-get update \
     && apt-get install -y --no-install-recommends libgeos-c1v5 curl \
