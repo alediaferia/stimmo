@@ -6,8 +6,13 @@ name: Release (dependency patch)
 # weekly release PR. Anything else that reaches the image (code, a hand-written dependency
 # change) is left to that weekly PR, which the owner merges: scripts/release_plan.py decides.
 #
-# Hourly, and only once main has been quiet for 30 minutes, so a batch of merges ships as one
-# release. Gates, all of them before anything is pushed:
+# Started by every change to main: a CI run on a push to main (a human merge) and every run of the
+# T0 auto-merge (whose merges, made with GITHUB_TOKEN, start no push workflows). The hourly
+# schedule is only a backstop: GitHub drops and delays scheduled runs, and on 2026-12-04 none of
+# the first three fired. The `settle` job then waits until main has been quiet for 30 minutes,
+# so a batch of merges ships as one release; each newer trigger cancels the waiting one (its own
+# concurrency group), so only the last of a batch goes on. A manual run skips the wait.
+# Gates, all of them before anything is pushed:
 #   - no open `ci-failure` issue, and no open issue labelled `release:hold` (the owner's switch);
 #   - lint, the full test suite and pip-audit pass on exactly the commit being released.
 # Then: `cz bump --increment PATCH`, push the bump commit and the tag to main together, dispatch
@@ -17,6 +22,9 @@ name: Release (dependency patch)
 # next hourly run until it is closed.
 
 on:
+  workflow_run:
+    workflows: ["CI", "Dependabot auto-merge (T0)"]
+    types: [completed]
   schedule:
     - cron: "37 * * * *"
   workflow_dispatch:
@@ -26,13 +34,52 @@ permissions:
   actions: write
   issues: read
 
-concurrency:
-  group: release
-  cancel-in-progress: false
-
 jobs:
-  release:
+  settle:
+    # CI also runs on pull requests; only its push runs on main mean main changed.
+    if: >-
+      github.event_name != 'workflow_run' ||
+      (github.event.workflow_run.name == 'CI' &&
+       github.event.workflow_run.event == 'push' &&
+       github.event.workflow_run.head_branch == 'main') ||
+      github.event.workflow_run.name == 'Dependabot auto-merge (T0)'
     runs-on: ubuntu-latest
+    timeout-minutes: 120
+    concurrency:
+      group: release-settle
+      cancel-in-progress: true
+    permissions:
+      contents: read
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      EVENT: ${{ github.event_name }}
+      REPO: ${{ github.repository }}
+    steps:
+      - name: Wait for 30 quiet minutes on main
+        run: |
+          set -euo pipefail
+          if [[ "$EVENT" == workflow_dispatch ]]; then
+            echo "Manual run: not waiting."
+            exit 0
+          fi
+          while :; do
+            last=$(gh api "repos/$REPO/commits/main" --jq .commit.committer.date)
+            age=$(( $(date +%s) - $(date -d "$last" +%s) ))
+            if (( age >= 1800 )); then
+              echo "main quiet for $((age / 60)) min."
+              exit 0
+            fi
+            echo "main changed $((age / 60)) min ago; waiting $(( (1800 - age) / 60 + 1 )) min."
+            sleep $(( 1800 - age + 30 ))
+          done
+
+  release:
+    needs: settle
+    runs-on: ubuntu-latest
+    # Shared with release-tag.yml: two releases never run at once, and none is cancelled.
+    concurrency:
+      group: release
+      cancel-in-progress: false
     timeout-minutes: 60
     env:
       GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -55,16 +102,9 @@ jobs:
       - name: Gates
         id: gate
         if: steps.plan.outputs.decision == 'patch'
-        env:
-          EVENT: ${{ github.event_name }}
         run: |
           set -euo pipefail
           go=true
-          age=$(( $(date +%s) - $(git log -1 --format=%ct HEAD) ))
-          if [[ "$EVENT" == schedule && $age -lt 1800 ]]; then
-            echo "main changed $((age / 60)) min ago; waiting for 30 quiet minutes." | tee -a "$GITHUB_STEP_SUMMARY"
-            go=false
-          fi
           # This workflow's own ci-failure issue: retry only once main has moved since the issue
           # was last updated (a fix may have landed); a green run then closes it. With nothing new
           # on main the result would be the same, so the run cancels itself rather than finishing
