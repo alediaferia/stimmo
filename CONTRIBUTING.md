@@ -40,6 +40,12 @@ Issues and PRs carry a `loop:*` label (`rules`, `market`, `calibration`, `conten
 `security`) and a `tier:*` label (`t0`, `t1`, `t2`). Nothing reaches production except a merged
 PR and a release tag, which the VPS pulls; no automation deploys directly.
 
+Twice a week (Monday afternoon and Thursday) a scheduled run triages every open Dependabot PR
+by following `.claude/commands/dependabot-triage.md`: it labels the tier, asks Dependabot to
+rebase stale ones, reviews the release notes against stimmo's own usage and leaves one verdict
+comment (ready to merge, needs a fix, decision needed), and opens a fix PR when an update breaks
+the build. It never merges a T1 or T2 PR.
+
 ## Commit messages
 
 Commits must follow [Conventional Commits](https://www.conventionalcommits.org/):
