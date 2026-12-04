@@ -270,7 +270,12 @@ jobs:
   # The VPS pulls :latest within ~5 minutes and rolls back by itself if the container is
   # unhealthy. This job checks from the outside that the new version is what stimmo.it serves
   # (base.html stamps every page with "stimmo · vX.Y.Z") and that the main page families answer.
-  # A failure here is a red Release run, which main-ci-watch.yml turns into a ci-failure issue.
+  # A failure here is a red Release run, which fails the release workflow that dispatched it.
+  #
+  # Cloudflare's bot protection answers GitHub-hosted runners with 403 (seen on v0.24.3), so the
+  # requests carry a secret header that a Cloudflare WAF "skip" rule lets through. Until the
+  # STIMMO_VERIFY_TOKEN secret exists the check cannot reach the site: it says so in a warning
+  # and the summary, and does not fail, so an unreachable check never blocks the release loop.
   verify-live:
     needs: build
     runs-on: ubuntu-latest
@@ -278,26 +283,37 @@ jobs:
     permissions: {}
     env:
       TAG: ${{ github.ref_name }}
+      VERIFY_TOKEN: ${{ secrets.STIMMO_VERIFY_TOKEN }}
     steps:
       - name: Wait for stimmo.it to serve this release
+        id: wait
         run: |
           set -uo pipefail
+          if [[ -z "$VERIFY_TOKEN" ]]; then
+            msg="Not verified: STIMMO_VERIFY_TOKEN is not set, and Cloudflare blocks GitHub runners. Check the footer of https://stimmo.it/it/ for ${TAG}."
+            echo "::warning::$msg"; echo "$msg" >> "$GITHUB_STEP_SUMMARY"
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
           for i in $(seq 1 50); do
-            if curl -fsS --max-time 20 https://stimmo.it/it/ | grep -qF "stimmo · ${TAG} ·"; then
-              echo "stimmo.it serves ${TAG} (after ~$(( (i - 1) * 30 ))s)."
+            if curl -fsS --max-time 20 -H "x-stimmo-verify: $VERIFY_TOKEN" https://stimmo.it/it/ \
+                | grep -qF "stimmo · ${TAG} ·"; then
+              echo "stimmo.it serves ${TAG} (after ~$(( (i - 1) * 30 ))s)." | tee -a "$GITHUB_STEP_SUMMARY"
               exit 0
             fi
             sleep 30
           done
-          echo "::error::stimmo.it still does not serve ${TAG} after 25 minutes. The VPS may have rolled back an unhealthy container; see deploy/README.md."
+          echo "::error::stimmo.it still does not serve ${TAG} after 25 minutes (or still answers 403: check the Cloudflare skip rule). The VPS may have rolled back an unhealthy container; see deploy/README.md."
           exit 1
 
       - name: Check the main page families
+        if: steps.wait.outputs.skip != 'true'
         run: |
           set -euo pipefail
           for path in /it/ /en/ /it/zones /it/milano/brera-prezzi-al-mq \
                       /it/costi-acquisto-casa-milano /sitemap.xml /robots.txt; do
-            code=$(curl -sS -o /dev/null -w '%{http_code}' --max-time 20 "https://stimmo.it${path}")
+            code=$(curl -sS -o /dev/null -w '%{http_code}' --max-time 20 \
+              -H "x-stimmo-verify: $VERIFY_TOKEN" "https://stimmo.it${path}")
             echo "${code} ${path}"
             [[ "$code" == 200 ]] || { echo "::error::${path} answered ${code}"; exit 1; }
           done
