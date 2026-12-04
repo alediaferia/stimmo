@@ -1,0 +1,82 @@
+name: Dependabot auto-merge (T0)
+
+# Tier T0 of the software factory (CONTRIBUTING.md, "How work flows"): a Dependabot patch update
+# to a Python package or a Docker base image merges by itself once CI has passed on exactly the
+# commit being merged. Everything else Dependabot opens stays open for a human review (T1).
+#
+# Why workflow_run and not pull_request: the merge must follow a green CI run, and branch
+# protection has no required checks for auto-merge to wait on. workflow_run runs this file from
+# the default branch, never from the PR, and nothing here checks out or executes PR code: it only
+# reads PR metadata through the API and merges with the tested SHA pinned, so a push after the CI
+# run makes the merge fail instead of landing untested code.
+
+on:
+  workflow_run:
+    workflows: ["CI"]
+    types: [completed]
+
+permissions:
+  contents: write
+  pull-requests: write
+
+concurrency:
+  group: dependabot-automerge
+  cancel-in-progress: false
+
+jobs:
+  automerge:
+    if: >-
+      github.event.workflow_run.event == 'pull_request' &&
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.actor.login == 'dependabot[bot]' &&
+      github.event.workflow_run.head_repository.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      REPO: ${{ github.repository }}
+      HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+      HEAD_BRANCH: ${{ github.event.workflow_run.head_branch }}
+    steps:
+      - name: Merge if this is a T0 patch update
+        run: |
+          set -euo pipefail
+
+          # The PR whose head is the commit CI just passed.
+          pr=$(gh api "repos/$REPO/pulls?state=open&head=${REPO%%/*}:$HEAD_BRANCH" \
+            --jq "map(select(.head.sha == \"$HEAD_SHA\")) | .[0].number // empty")
+          if [[ -z "$pr" ]]; then
+            echo "No open PR at $HEAD_SHA (already merged, closed or pushed since). Nothing to do."
+            exit 0
+          fi
+
+          author=$(gh api "repos/$REPO/pulls/$pr" --jq '.user.login')
+          title=$(gh api "repos/$REPO/pulls/$pr" --jq '.title')
+          if [[ "$author" != "dependabot[bot]" ]]; then
+            echo "PR #$pr is by $author, not Dependabot. Leaving it for review."
+            exit 0
+          fi
+
+          # Only dependency manifests may change. A workflow file never merges unreviewed.
+          others=$(gh api "repos/$REPO/pulls/$pr/files?per_page=100" --jq '.[].filename' \
+            | grep -vxE 'pyproject\.toml|uv\.lock|Dockerfile' || true)
+          if [[ -n "$others" ]]; then
+            echo "PR #$pr touches files outside the T0 set:"; echo "$others"
+            exit 0
+          fi
+
+          # Titles look like "chore(deps): bump fastapi from 0.162.0 to 0.162.5". A patch update
+          # keeps the first two numeric components and any suffix (e.g. "-slim") unchanged.
+          re='bump .+ from ([0-9]+)\.([0-9]+)\.([0-9]+)([^ ]*) to ([0-9]+)\.([0-9]+)\.([0-9]+)([^ ]*)$'
+          if [[ ! "$title" =~ $re ]]; then
+            echo "PR #$pr is not a single versioned bump ('$title'). Leaving it for review."
+            exit 0
+          fi
+          if [[ "${BASH_REMATCH[1]}" != "${BASH_REMATCH[5]}" || "${BASH_REMATCH[2]}" != "${BASH_REMATCH[6]}" \
+                || "${BASH_REMATCH[4]}" != "${BASH_REMATCH[8]}" ]]; then
+            echo "PR #$pr is a minor or major update ('$title'). T1: leaving it for review."
+            exit 0
+          fi
+
+          gh api -X PUT "repos/$REPO/pulls/$pr/merge" -f merge_method=squash -f sha="$HEAD_SHA" > /dev/null
+          echo "Merged PR #$pr ('$title') as T0."
