@@ -14,7 +14,7 @@ jobs:
     if: startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803  # v6
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
 
       - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d  # v10.4.0
 
@@ -46,7 +46,7 @@ jobs:
       contents: read
       packages: write
     steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803  # v6
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
 
       # Editorial neighborhood blurbs live in the separate private repo
       # alediaferia/stimmo-content (see src/stimmo/data/neighborhoods.py for why:
@@ -55,7 +55,7 @@ jobs:
       # default clean: true would otherwise delete this directory if the order
       # were reversed.
       - name: Check out private editorial content
-        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803  # v6
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
           repository: alediaferia/stimmo-content
           token: ${{ secrets.CONTENT_REPO_TOKEN }}
@@ -130,7 +130,7 @@ jobs:
       # private input isn't available.
       - name: Check out the private overlay repo
         if: env.OVERLAY_ENABLED == 'true'
-        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803  # v6
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
           repository: alediaferia/stimmo-growth
           token: ${{ secrets.OVERLAY_REPO_TOKEN }}
@@ -247,7 +247,7 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803  # v6
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
 
       # SBOM of the public source tree (Python dependencies from uv.lock), never of the image:
       # the image also carries private editorial content, and release assets are public.
