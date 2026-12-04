@@ -64,13 +64,14 @@ Common types: `feat`, `fix`, `docs`, `refactor`, `test`, `chore`. The `commit-ms
 
 Nothing reaches stimmo.it except a release tag: `release.yml` tests, builds and pushes
 `:latest`, the VPS pulls it within ~5 minutes (rolling back by itself if the container is
-unhealthy), and its `verify-live` job then checks that stimmo.it serves the new version and that
-the main page families answer. `scripts/release_plan.py` sorts what is unreleased since the last
+unhealthy), and it files a `release:verify` issue. A scheduled Claude session with Claude in Chrome on
+the owner's machine then checks that stimmo.it serves the new version and that the main page
+families answer (CI runners cannot: Cloudflare blocks them). `scripts/release_plan.py` sorts what is unreleased since the last
 tag, and that decides which path a release takes:
 
 | Unreleased since the last tag | Path | Who approves |
 |---|---|---|
-| Only Dependabot bumps of runtime dependencies, plus anything that does not reach the image (docs, CI, tests, dev tools) | `release-auto.yml`: hourly, once main has been quiet for 30 min, cuts a **patch** release and follows it live | Nobody: the gates are the approval (no open `ci-failure` or `release:hold` issue; lint, tests and `pip-audit` pass on the exact commit) |
+| Only Dependabot bumps of runtime dependencies, plus anything that does not reach the image (docs, CI, tests, dev tools) | `release-auto.yml`: after every change to main (hourly as a backstop), once main has been quiet for 30 min, cuts a **patch** release and follows it live | Nobody: the gates are the approval (no open `ci-failure` or `release:hold` issue; lint, tests and `pip-audit` pass on the exact commit) |
 | Any other change to `src/`, `Dockerfile`, `pyproject.toml` or `uv.lock` | **Weekly release PR**, Tuesday morning, opened by a scheduled run following `.claude/commands/release-train.md` | The owner, by merging it; `release-tag.yml` then tags and releases |
 | Nothing that reaches the image | No release | |
 

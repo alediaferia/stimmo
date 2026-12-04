@@ -71,3 +71,6 @@ jobs:
           [[ -n "$run_id" ]] || { echo "::error::Release run for $TAG did not start."; exit 1; }
           echo "Release run: https://github.com/$GH_REPO/actions/runs/$run_id" | tee -a "$GITHUB_STEP_SUMMARY"
           gh run watch "$run_id" --interval 30 --exit-status > /dev/null
+          # A run dispatched with GITHUB_TOKEN starts no workflow_run workflows, so security.yml's
+          # "after each release" image scan has to be dispatched too.
+          gh workflow run security.yml --ref main
