@@ -1213,33 +1213,106 @@ class TestLanguageSwitcher:
 
 
 # ---------------------------------------------------------------------------
-# Guard: no neighborhood page links to a guide
+# Hub -> guide links: IT hubs link to the pillar and the costs guide, EN hubs to none
 # ---------------------------------------------------------------------------
 
+PILLAR_PATH = f"/it/guide/{guides.PILLAR_SLUG}"
+PILLAR_H1 = "Comprare casa, il titolo del pilastro"
+COSTS_H1 = "Le spese, il titolo della guida"
 
-class TestNoHubLinksToAGuide:
-    # Guard: no neighborhood page links to a guide yet. Remove this class deliberately, in the
-    # change that adds links from the neighborhood pages.
-    @pytest.mark.parametrize("n", nb_module.list_neighborhoods(), ids=lambda n: n.slug_en)
-    def test_a_rendered_hub_has_no_guide_link(
-        self, client: TestClient, content: Content, n: nb_module.Neighborhood
-    ):
-        content.write(COSTS_SLUG)
-        content.write(guides.PILLAR_SLUG)
+
+def _hub_urls(n: nb_module.Neighborhood) -> tuple[str, str]:
+    return f"/it/milano/{n.slug_it}-prezzi-al-mq", f"/en/milan/{n.slug_en}-property-prices"
+
+
+def _guide_anchors(html: str) -> list[tuple[str, str]]:
+    """Every link to a guide on the page, as (href, anchor text)."""
+    return [
+        (href, unescape(text))
+        for href, text in re.findall(r'<a href="([^"]*/guide/[^"]*)"[^>]*>(.*?)</a>', html, re.S)
+    ]
+
+
+class TestHubLinksToTheGuides:
+    """Replaces the former TestNoHubLinksToAGuide guard, deliberately: IT hubs now link to the
+    pillar and the costs guide (each only while its file exists); EN hubs never link to a guide,
+    as there is no English guide; and no hub links to any other guide."""
+
+    @pytest.fixture()
+    def every_hub(self, content: Content) -> Content:
         content.neighborhoods(
-            {n.slug_en: {"blurb_it": "Testo editoriale.", "blurb_en": "Editorial copy."}}
+            {
+                n.slug_en: {"blurb_it": "Testo editoriale.", "blurb_en": "Editorial copy."}
+                for n in nb_module.list_neighborhoods()
+            }
         )
-        for url in (
-            f"/it/milano/{n.slug_it}-prezzi-al-mq",
-            f"/en/milan/{n.slug_en}-property-prices",
-        ):
-            response = client.get(url)
-            assert response.status_code == 200, url
-            assert "/guide/" not in response.text, url
+        # A third guide that no hub may link to.
+        content.write("un-altro-argomento", h1='"Un altro argomento"')
+        return content
 
-    def test_an_example_hub(self, client: TestClient, content: Content):
-        content.write(COSTS_SLUG)
-        assert "/it/guide/" not in client.get("/it/milano/brera-prezzi-al-mq").text
+    @pytest.mark.parametrize("n", nb_module.list_neighborhoods(), ids=lambda n: n.slug_en)
+    def test_with_both_guides_every_it_hub_links_to_each_once_in_order(
+        self, client: TestClient, every_hub: Content, n: nb_module.Neighborhood
+    ):
+        every_hub.write(guides.PILLAR_SLUG, h1=f'"{PILLAR_H1}"')
+        every_hub.write(COSTS_SLUG, h1=f'"{COSTS_H1}"')
+        it_url, en_url = _hub_urls(n)
+        it_html = client.get(it_url).text
+        assert _guide_anchors(it_html) == [(PILLAR_PATH, PILLAR_H1), (COSTS_GUIDE_PATH, COSTS_H1)]
+        assert 'data-testid="hub-guides"' in it_html
+        en_html = client.get(en_url).text
+        assert "/guide/" not in en_html
+
+    @pytest.mark.parametrize("n", nb_module.list_neighborhoods(), ids=lambda n: n.slug_en)
+    def test_with_no_guide_there_is_no_section_and_no_link(
+        self, client: TestClient, every_hub: Content, n: nb_module.Neighborhood
+    ):
+        (every_hub.guides / "un-altro-argomento.md").unlink()
+        every_hub.reset()
+        for url in _hub_urls(n):
+            html = client.get(url).text
+            assert "/guide/" not in html, url
+            assert 'data-testid="hub-guides"' not in html, url
+
+    def test_with_only_the_pillar_only_the_pillar_is_linked(
+        self, client: TestClient, every_hub: Content
+    ):
+        every_hub.write(guides.PILLAR_SLUG, h1=f'"{PILLAR_H1}"')
+        for n in nb_module.list_neighborhoods():
+            it_url, en_url = _hub_urls(n)
+            assert _guide_anchors(client.get(it_url).text) == [(PILLAR_PATH, PILLAR_H1)], it_url
+            assert "/guide/" not in client.get(en_url).text, en_url
+
+    def test_with_only_the_costs_guide_only_it_is_linked(
+        self, client: TestClient, every_hub: Content
+    ):
+        every_hub.write(COSTS_SLUG, h1=f'"{COSTS_H1}"')
+        it_url, en_url = _hub_urls(nb_module.neighborhood_for_slug("brera", "it"))
+        assert _guide_anchors(client.get(it_url).text) == [(COSTS_GUIDE_PATH, COSTS_H1)]
+        assert "/guide/" not in client.get(en_url).text
+
+    def test_the_section_sits_after_the_blurb_and_before_the_estimator(
+        self, client: TestClient, every_hub: Content
+    ):
+        every_hub.write(guides.PILLAR_SLUG, h1=f'"{PILLAR_H1}"')
+        every_hub.write(COSTS_SLUG, h1=f'"{COSTS_H1}"')
+        brera = nb_module.neighborhood_for_slug("brera", "it")
+        html = client.get(_hub_urls(brera)[0]).text
+        with use_locale("it_IT"):
+            about = gettext("About %(name)s") % {"name": brera.name}
+            check = gettext("Check a real listing here")
+        assert html.index(about) < html.index('data-testid="hub-guides"') < html.index(check)
+
+    def test_without_a_blurb_the_section_sits_after_the_room_count_section(
+        self, client: TestClient, content: Content
+    ):
+        content.write(guides.PILLAR_SLUG, h1=f'"{PILLAR_H1}"')
+        brera = nb_module.neighborhood_for_slug("brera", "it")
+        html = client.get(_hub_urls(brera)[0]).text
+        with use_locale("it_IT"):
+            check = gettext("Check a real listing here")
+        rooms = html.index('data-testid="room-count-bands"')
+        assert rooms < html.index('data-testid="hub-guides"') < html.index(check)
 
 
 # ---------------------------------------------------------------------------

@@ -5,14 +5,14 @@
 {% block title %}{{ _page_title }} — stimmo{% endblock %}
 {% block og_meta %}
 <meta property="og:type" content="website">
-<meta property="og:title" content="stimmo — {{ _page_title }}">
+<meta property="og:title" content="{{ _page_title }}">
 <meta name="description" content="{{ _descr }}">
 <meta property="og:description" content="{{ _descr }}">
 <meta property="og:image" content="{{ request.base_url }}{{ static_url('og-image.png').lstrip('/') }}">
 <meta property="og:url" content="{{ request.url }}">
 <meta property="og:locale" content="{{ locale }}">
 <meta name="twitter:card" content="summary_large_image">
-<meta name="twitter:title" content="stimmo — {{ _page_title }}">
+<meta name="twitter:title" content="{{ _page_title }}">
 <meta name="twitter:description" content="{{ _descr }}">
 <meta name="twitter:image" content="{{ request.base_url }}{{ static_url('og-image.png').lstrip('/') }}">
 {% endblock %}

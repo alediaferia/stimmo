@@ -1,0 +1,18 @@
+{
+  "data/assets/milano_omi_valori.csv": {
+    "date": "2026-11-14",
+    "sha256": "f959ad6acc3329c6955509cb57b79fa5183b92b6f50839ec330fb4d42f0d008a"
+  },
+  "web/hub_meta.py": {
+    "date": "2026-12-04",
+    "sha256": "daa8306152404369e7b17f3906afdd692bec11712471c26fbaef779b8686d4c2"
+  },
+  "web/templates/neighborhood_detail.html": {
+    "date": "2026-12-04",
+    "sha256": "c9e1dddfef33269932f140480172035279d38b1996e58dca46951305b958cb33"
+  },
+  "web/templates/zones_index.html": {
+    "date": "2026-12-04",
+    "sha256": "73bcf0896c99274b1e0b1b57bee2773f9b3021769448a34743112294078f2d7a"
+  }
+}

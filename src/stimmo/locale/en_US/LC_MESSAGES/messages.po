@@ -15,7 +15,7 @@ msgstr ""
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=utf-8\n"
 "Content-Transfer-Encoding: 8bit\n"
-"Generated-By: Babel 2.18.0\n"
+"Generated-By: Babel 2.19.0\n"
 
 #: src/stimmo/models.py:28
 msgid "Street-facing"
@@ -163,83 +163,83 @@ msgstr ""
 msgid "Premium — high-end or structural"
 msgstr ""
 
-#: src/stimmo/web/app.py:1325
+#: src/stimmo/web/app.py:1356
 msgid "Invalid import request"
 msgstr ""
 
-#: src/stimmo/web/app.py:1331
+#: src/stimmo/web/app.py:1362
 msgid "Payload too large"
 msgstr ""
 
-#: src/stimmo/web/app.py:1334
+#: src/stimmo/web/app.py:1365
 msgid "Malformed import payload"
 msgstr ""
 
-#: src/stimmo/web/app.py:1350
+#: src/stimmo/web/app.py:1381
 msgid "Missing source or HTML content"
 msgstr ""
 
-#: src/stimmo/web/app.py:1353
+#: src/stimmo/web/app.py:1384
 msgid "Pasted HTML too large"
 msgstr ""
 
-#: src/stimmo/web/app.py:1361
+#: src/stimmo/web/app.py:1392
 msgid "Could not find listing data in pasted HTML"
 msgstr ""
 
-#: src/stimmo/web/app.py:1366
+#: src/stimmo/web/app.py:1397
 msgid "Could not parse listing data"
 msgstr ""
 
-#: src/stimmo/web/app.py:1370
+#: src/stimmo/web/app.py:1401
 msgid "Could not locate listing fields in pasted data"
 msgstr ""
 
-#: src/stimmo/web/app.py:1382
+#: src/stimmo/web/app.py:1413
 msgid "Bookmarklet not available"
 msgstr ""
 
-#: src/stimmo/web/app.py:1386
+#: src/stimmo/web/app.py:1417
 msgid "stimmo: could not find listing data on this page"
 msgstr ""
 
-#: src/stimmo/web/app.py:1460
+#: src/stimmo/web/app.py:1491
 msgid "OMI low"
 msgstr ""
 
-#: src/stimmo/web/app.py:1461
+#: src/stimmo/web/app.py:1492
 msgid "Ask low"
 msgstr ""
 
-#: src/stimmo/web/app.py:1462
+#: src/stimmo/web/app.py:1493
 msgid "Ask mid"
 msgstr ""
 
-#: src/stimmo/web/app.py:1463
+#: src/stimmo/web/app.py:1494
 msgid "OMI high"
 msgstr ""
 
-#: src/stimmo/web/app.py:1464
+#: src/stimmo/web/app.py:1495
 msgid "Ask high"
 msgstr ""
 
-#: src/stimmo/web/app.py:1566
+#: src/stimmo/web/app.py:1597
 #, python-format
 msgid "Geocoding failed: %(e)s"
 msgstr ""
 
-#: src/stimmo/web/app.py:1571 src/stimmo/web/app.py:1660
-#: src/stimmo/web/app.py:1705
+#: src/stimmo/web/app.py:1602 src/stimmo/web/app.py:1691
+#: src/stimmo/web/app.py:1736
 msgid "Address is outside the Milano comune — no OMI zone."
 msgstr ""
 
-#: src/stimmo/web/app.py:1612 src/stimmo/web/app.py:1667
-#: src/stimmo/web/app.py:1712
+#: src/stimmo/web/app.py:1643 src/stimmo/web/app.py:1698
+#: src/stimmo/web/app.py:1743
 #, python-format
 msgid "OMI lookup failed: %(e)s"
 msgstr ""
 
-#: src/stimmo/web/app.py:1655 src/stimmo/web/app.py:1698
+#: src/stimmo/web/app.py:1686 src/stimmo/web/app.py:1729
 msgid "Invalid or expired share link."
 msgstr ""
 
@@ -368,6 +368,40 @@ msgstr ""
 
 #: src/stimmo/web/costs_view.py:387
 msgid "no renovation"
+msgstr ""
+
+#: src/stimmo/web/hub_meta.py:33
+#, python-format
+msgid "%(name)s, Milan: prices per m², no OMI band (%(semester)s)"
+msgstr ""
+
+#: src/stimmo/web/hub_meta.py:34
+#, python-format
+msgid "%(name)s: prices per m², no OMI band (%(semester)s)"
+msgstr ""
+
+#: src/stimmo/web/hub_meta.py:38
+#, python-format
+msgid "%(name)s, Milan: prices per m² %(band)s (OMI %(semester)s)"
+msgstr ""
+
+#: src/stimmo/web/hub_meta.py:39
+#, python-format
+msgid "%(name)s: prices per m² %(band)s (OMI %(semester)s)"
+msgstr ""
+
+#: src/stimmo/web/hub_meta.py:51
+#, python-format
+msgid ""
+"Home prices in the %(name)s area, Milan: there is no OMI sale quotation "
+"for this zone (%(semester)s)."
+msgstr ""
+
+#: src/stimmo/web/hub_meta.py:58
+#, python-format
+msgid ""
+"Home prices in the %(name)s area, Milan: %(band)s/m², the official OMI "
+"band from Agenzia delle Entrate (%(semester)s)."
 msgstr ""
 
 #: src/stimmo/web/labels.py:43
@@ -2372,19 +2406,6 @@ msgid ""
 "tax adviser or bank, and tell us if you find an error."
 msgstr ""
 
-#: src/stimmo/web/templates/neighborhood_detail.html:2
-#: src/stimmo/web/templates/neighborhood_detail.html:4
-#, python-format
-msgid "%(name)s, Milano — €/m² price guide"
-msgstr ""
-
-#: src/stimmo/web/templates/neighborhood_detail.html:5
-#, python-format
-msgid ""
-"Official OMI compravendita €/m² band for %(name)s, Milano — semester "
-"%(semester)s, compared to the Milano average and nearby neighborhoods."
-msgstr ""
-
 #: src/stimmo/web/templates/neighborhood_detail.html:44
 #, python-format
 msgid ""
@@ -2506,43 +2527,51 @@ msgstr ""
 msgid "Local context"
 msgstr ""
 
-#: src/stimmo/web/templates/neighborhood_detail.html:189
+#: src/stimmo/web/templates/neighborhood_detail.html:190
+msgid "Before you buy"
+msgstr ""
+
+#: src/stimmo/web/templates/neighborhood_detail.html:191
+msgid "Guides"
+msgstr ""
+
+#: src/stimmo/web/templates/neighborhood_detail.html:203
 msgid "Check a real listing here"
 msgstr ""
 
-#: src/stimmo/web/templates/neighborhood_detail.html:190
+#: src/stimmo/web/templates/neighborhood_detail.html:204
 #: src/stimmo/web/templates/zone_detail.html:120
 msgid "Estimator"
 msgstr ""
 
-#: src/stimmo/web/templates/neighborhood_detail.html:192
+#: src/stimmo/web/templates/neighborhood_detail.html:206
 #, python-format
 msgid ""
 "Have an address or a listing in %(name)s? Run it through the full fair-"
 "price check — OMI band, coefficients, and verdict."
 msgstr ""
 
-#: src/stimmo/web/templates/neighborhood_detail.html:195
+#: src/stimmo/web/templates/neighborhood_detail.html:209
 #: src/stimmo/web/templates/zone_detail.html:125
 msgid "Check a listing"
 msgstr ""
 
-#: src/stimmo/web/templates/neighborhood_detail.html:202
+#: src/stimmo/web/templates/neighborhood_detail.html:216
 msgid "Official OMI zone data"
 msgstr ""
 
-#: src/stimmo/web/templates/neighborhood_detail.html:203
+#: src/stimmo/web/templates/neighborhood_detail.html:217
 msgid "Source"
 msgstr ""
 
-#: src/stimmo/web/templates/neighborhood_detail.html:211
+#: src/stimmo/web/templates/neighborhood_detail.html:225
 #: src/stimmo/web/templates/zone_detail.html:94
 #: src/stimmo/web/templates/zones_index.html:56
 #: src/stimmo/web/templates/zones_index.html:104
 msgid "Source."
 msgstr ""
 
-#: src/stimmo/web/templates/neighborhood_detail.html:211
+#: src/stimmo/web/templates/neighborhood_detail.html:225
 #: src/stimmo/web/templates/zone_detail.html:94
 msgid ""
 "OMI quotations and zone boundaries — Agenzia delle Entrate / Comune di "
@@ -3239,4 +3268,14 @@ msgstr ""
 #: src/stimmo/web/templates/zones_index.html:109
 msgid "Check a listing against these bands"
 msgstr ""
+
+#~ msgid "%(name)s, Milano — €/m² price guide"
+#~ msgstr ""
+
+#~ msgid ""
+#~ "Official OMI compravendita €/m² band for"
+#~ " %(name)s, Milano — semester %(semester)s,"
+#~ " compared to the Milano average and"
+#~ " nearby neighborhoods."
+#~ msgstr ""
 

@@ -20,9 +20,9 @@ from stimmo.data import guides as guides_module
 from stimmo.data import neighborhoods as nb_module
 from stimmo.data import omi, zones
 from stimmo.web import app as app_module
+from stimmo.web import content_dates
 from stimmo.web.app import (
     _STATIC_PAGE_COPY_DATE,
-    _ZONES_INDEX_COPY_DATE,
     SeoRoute,
     _semester_start_date,
     _seo_urls,
@@ -187,21 +187,15 @@ class TestSitemapLastmod:
         loc = f"https://stimmo.it/it/zones/{code}"
         assert self._lastmod_after(body, loc) == expected.isoformat()
 
-    def test_zones_index_lastmod_is_the_later_retitle_date(self, client: TestClient):
-        # The 2026-09-01 retitle (2a93fdf) touched zones_index.html only, not
-        # zone_detail.html, and postdates the bundled OMI semester start
-        # (2025-07-01 as of this test's data) — so the index page must carry the
-        # newer copy date, not the OMI date its sibling zone_detail pages use.
+    def test_zones_index_lastmod_is_its_recorded_content_date(self, client: TestClient):
+        # zones_index is dated by its sources' recorded change dates (web/content_dates.py),
+        # which postdate the bundled OMI semester start its sibling zone_detail pages use.
+        recorded = content_dates.page_lastmod("zones_index")
         omi_date = _semester_start_date(omi.semester())
-        assert omi_date is not None
-        assert _ZONES_INDEX_COPY_DATE > omi_date, (
-            "test assumes the retitle date postdates the bundled OMI semester"
-        )
+        assert recorded is not None and omi_date is not None
+        assert recorded > omi_date
         body = client.get("/sitemap.xml").text
-        assert (
-            self._lastmod_after(body, "https://stimmo.it/it/zones")
-            == _ZONES_INDEX_COPY_DATE.isoformat()
-        )
+        assert self._lastmod_after(body, "https://stimmo.it/it/zones") == recorded.isoformat()
 
     def test_every_emitted_lastmod_is_a_valid_iso_date(self, client: TestClient):
         body = client.get("/sitemap.xml").text
@@ -210,37 +204,49 @@ class TestSitemapLastmod:
         for raw in found:
             date.fromisoformat(raw)  # raises ValueError if malformed
 
-    def test_neighborhood_without_updated_field_omits_lastmod(
-        self, client: TestClient, empty_content_dir: Path
-    ):
-        n = nb_module.neighborhood_for_slug("brera", "it")
-        content = {n.slug_en: {"blurb_it": "Testo editoriale.", "blurb_en": "Editorial copy."}}
-        (empty_content_dir / "neighborhoods.json").write_text(json.dumps(content), encoding="utf-8")
-        nb_module._neighborhoods_with_content.cache_clear()
-        _sitemap_xml.cache_clear()
-
-        body = client.get("/sitemap.xml").text
-        loc = f"https://stimmo.it/it/milano/{n.slug_it}-prezzi-al-mq"
-        assert self._lastmod_after(body, loc) is None
-
-    def test_neighborhood_with_updated_field_emits_it_as_lastmod(
-        self, client: TestClient, empty_content_dir: Path
-    ):
+    def _write_brera(self, empty_content_dir: Path, **extra: str) -> str:
         n = nb_module.neighborhood_for_slug("brera", "it")
         content = {
-            n.slug_en: {
-                "blurb_it": "Testo editoriale.",
-                "blurb_en": "Editorial copy.",
-                "updated": "2026-08-26",
-            }
+            n.slug_en: {"blurb_it": "Testo editoriale.", "blurb_en": "Editorial copy.", **extra}
         }
         (empty_content_dir / "neighborhoods.json").write_text(json.dumps(content), encoding="utf-8")
         nb_module._neighborhoods_with_content.cache_clear()
         _sitemap_xml.cache_clear()
+        return f"https://stimmo.it/it/milano/{n.slug_it}-prezzi-al-mq"
 
+    def test_neighborhood_without_updated_field_carries_the_hub_content_date(
+        self, client: TestClient, empty_content_dir: Path
+    ):
+        loc = self._write_brera(empty_content_dir)
         body = client.get("/sitemap.xml").text
-        loc = f"https://stimmo.it/it/milano/{n.slug_it}-prezzi-al-mq"
-        assert self._lastmod_after(body, loc) == "2026-08-26"
+        expected = content_dates.page_lastmod("neighborhood_detail")
+        assert expected is not None
+        assert self._lastmod_after(body, loc) == expected.isoformat()
+
+    def test_neighborhood_lastmod_is_the_later_of_updated_and_the_hub_content_date(
+        self, client: TestClient, empty_content_dir: Path
+    ):
+        hub_date = content_dates.page_lastmod("neighborhood_detail")
+        # An older blurb date loses to the hub's content date...
+        loc = self._write_brera(empty_content_dir, updated="2026-08-26")
+        assert self._lastmod_after(client.get("/sitemap.xml").text, loc) == hub_date.isoformat()
+        # ...and a later one wins.
+        loc = self._write_brera(empty_content_dir, updated="2099-01-01")
+        assert self._lastmod_after(client.get("/sitemap.xml").text, loc) == "2099-01-01"
+
+    def test_neighborhood_with_updated_field_and_no_recorded_hub_date_emits_updated(
+        self, client: TestClient, empty_content_dir: Path, monkeypatch: pytest.MonkeyPatch
+    ):
+        monkeypatch.setattr(content_dates, "page_lastmod", lambda page: None)
+        loc = self._write_brera(empty_content_dir, updated="2026-08-26")
+        assert self._lastmod_after(client.get("/sitemap.xml").text, loc) == "2026-08-26"
+
+    def test_neighborhood_omits_lastmod_only_when_both_dates_are_unknown(
+        self, client: TestClient, empty_content_dir: Path, monkeypatch: pytest.MonkeyPatch
+    ):
+        monkeypatch.setattr(content_dates, "page_lastmod", lambda page: None)
+        loc = self._write_brera(empty_content_dir)
+        assert self._lastmod_after(client.get("/sitemap.xml").text, loc) is None
 
 
 # ---------------------------------------------------------------------------

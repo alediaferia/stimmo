@@ -177,8 +177,23 @@ translate colloquial Milan neighbourhood names — which do not appear anywhere 
     `/it/`, a sitemap path or `/it/guide/{slug}`. It prints only `<file>: <CODE> (line N)`, never
     source text, because run logs are public.
   - `costs_guide_link()` (`web/app.py`) links the IT calculator and result page to the guide named
-    by `costs_view.COSTS_GUIDE_SLUG` once its file exists. No neighbourhood page links to a guide;
-    `tests/test_guides.py` enforces it.
+    by `costs_view.COSTS_GUIDE_SLUG` once its file exists. Each IT neighbourhood page links to the
+    pillar (`guides.PILLAR_SLUG`) and the costs guide, in that order, each only while its file
+    exists (anchor = the guide's h1; no file, no section). EN neighbourhood pages never link to a
+    guide. `tests/test_guides.py` enforces both, and that no hub links to any other guide.
+
+- **Hub `<title>` and meta description** are built in `web/hub_meta.py` (`hub_title`,
+  `hub_description`) from the zone band and `fmt_semester(omi.semester())`, so an OMI refresh moves
+  them by itself. The title is the first rung of a ladder that fits 60 characters, with no brand
+  suffix; `og:`/`twitter:` title and description repeat them exactly. `tests/test_hub_meta.py`
+  derives its expectations from the bundle and the catalog, never from hard-coded strings.
+
+- **Sitemap `<lastmod>` for `zones_index` and the neighbourhood pages** comes from
+  `web/content_dates.py`: each page lists the source files that determine what it says, and
+  `content_dates.json` records each file's sha256 and change date. Editing one of them (or
+  refreshing OMI) makes `tests/test_content_dates.py` fail until you run
+  `uv run python scripts/stamp_content_dates.py` in the same change. A hub's `<lastmod>` is the
+  later of that date and its content file's `updated`.
 
 SEO strategy, Search Console tooling and competitive research live in the private
 `stimmo-growth` repo — deliberately not here. Keep strategy, keyword research and traffic data out
