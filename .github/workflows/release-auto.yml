@@ -17,7 +17,7 @@ name: Release (dependency patch)
 #   - lint, the full test suite and pip-audit pass on exactly the commit being released.
 # Then: `cz bump --increment PATCH`, push the bump commit and the tag to main together, dispatch
 # release.yml on the tag (a tag pushed with GITHUB_TOKEN does not trigger it), and follow that run
-# to the end: release.yml's verify-live job checks stimmo.it serves the new version. A red run of
+# to the end; release.yml files a `release:verify` issue for the live check in the owner's Chrome. A red run of
 # this workflow or of Release opens a ci-failure issue (main-ci-watch.yml), which also stops the
 # next hourly run until it is closed.
 

@@ -267,53 +267,32 @@ jobs:
           gh release create ${{ github.ref_name }} --verify-tag --generate-notes \
             stimmo-${{ github.ref_name }}.spdx.json
 
-  # The VPS pulls :latest within ~5 minutes and rolls back by itself if the container is
-  # unhealthy. This job checks from the outside that the new version is what stimmo.it serves
-  # (base.html stamps every page with "stimmo · vX.Y.Z") and that the main page families answer.
-  # A failure here is a red Release run, which fails the release workflow that dispatched it.
-  #
-  # Cloudflare's bot protection answers GitHub-hosted runners with 403 (seen on v0.24.3), so the
-  # requests carry a secret header that a Cloudflare WAF "skip" rule lets through. Until the
-  # STIMMO_VERIFY_TOKEN secret exists the check cannot reach the site: it says so in a warning
-  # and the summary, and does not fail, so an unreachable check never blocks the release loop.
-  verify-live:
+  # The live check runs in the owner's Chrome, not here: Cloudflare's bot protection answers
+  # GitHub-hosted runners with 403 (seen on v0.24.3). This job only files the request: one
+  # `release:verify` issue per release. The "Stimmo release live check" scheduled task, which
+  # runs in a session with Claude in Chrome on the owner's machine, opens stimmo.it, checks the
+  # footer stamp ("stimmo · vX.Y.Z") and the main page families, and closes the issue, or opens a
+  # ci-failure issue when the site is wrong. See .claude/commands/release-live-check.md.
+  request-live-check:
     needs: build
     runs-on: ubuntu-latest
-    timeout-minutes: 30
-    permissions: {}
+    timeout-minutes: 5
+    permissions:
+      issues: write
     env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      GH_REPO: ${{ github.repository }}
       TAG: ${{ github.ref_name }}
-      VERIFY_TOKEN: ${{ secrets.STIMMO_VERIFY_TOKEN }}
+      OWNER: ${{ github.repository_owner }}
     steps:
-      - name: Wait for stimmo.it to serve this release
-        id: wait
-        run: |
-          set -uo pipefail
-          if [[ -z "$VERIFY_TOKEN" ]]; then
-            msg="Not verified: STIMMO_VERIFY_TOKEN is not set, and Cloudflare blocks GitHub runners. Check the footer of https://stimmo.it/it/ for ${TAG}."
-            echo "::warning::$msg"; echo "$msg" >> "$GITHUB_STEP_SUMMARY"
-            echo "skip=true" >> "$GITHUB_OUTPUT"
-            exit 0
-          fi
-          for i in $(seq 1 50); do
-            if curl -fsS --max-time 20 -H "x-stimmo-verify: $VERIFY_TOKEN" https://stimmo.it/it/ \
-                | grep -qF "stimmo · ${TAG} ·"; then
-              echo "stimmo.it serves ${TAG} (after ~$(( (i - 1) * 30 ))s)." | tee -a "$GITHUB_STEP_SUMMARY"
-              exit 0
-            fi
-            sleep 30
-          done
-          echo "::error::stimmo.it still does not serve ${TAG} after 25 minutes (or still answers 403: check the Cloudflare skip rule). The VPS may have rolled back an unhealthy container; see deploy/README.md."
-          exit 1
-
-      - name: Check the main page families
-        if: steps.wait.outputs.skip != 'true'
+      - name: File the live-check request
         run: |
           set -euo pipefail
-          for path in /it/ /en/ /it/zones /it/milano/brera-prezzi-al-mq \
-                      /it/costi-acquisto-casa-milano /sitemap.xml /robots.txt; do
-            code=$(curl -sS -o /dev/null -w '%{http_code}' --max-time 20 \
-              -H "x-stimmo-verify: $VERIFY_TOKEN" "https://stimmo.it${path}")
-            echo "${code} ${path}"
-            [[ "$code" == 200 ]] || { echo "::error::${path} answered ${code}"; exit 1; }
-          done
+          title="Live check: ${TAG}"
+          if gh issue list --label release:verify --state open --json title \
+              --jq "map(select(.title == \"$title\")) | length" | grep -qx 0; then
+            gh issue create --title "$title" --label release:verify --assignee "$OWNER" --body \
+              "${TAG} was pushed as \`:latest\`; the VPS deploys it within ~5 minutes.
+
+          To do, in a browser (Cloudflare blocks CI runners): the footer of https://stimmo.it/it/ reads \`stimmo · ${TAG} · Milano\`, and \`/it/\`, \`/en/\`, \`/it/zones\`, \`/it/milano/brera-prezzi-al-mq\`, \`/it/costi-acquisto-casa-milano\`, \`/sitemap.xml\` and \`/robots.txt\` answer 200. Procedure: \`.claude/commands/release-live-check.md\`."
+          fi

@@ -65,7 +65,7 @@ Open (or update) the PR from `release/next` to `main`:
     stimmo.it would describe it, with its PR link. "Nothing visible" is a valid answer.
   - **Also in this release**: dependency updates and internal changes, one line each.
   - **Merge first?**: the ready T1 dependency PRs from step 2, or "none".
-  - **After you merge**: "`release-tag.yml` tags vB and runs the release; `verify-live` checks
+  - **After you merge**: "`release-tag.yml` tags vB and runs the release; the live check in your Chrome checks
     stimmo.it serves vB. A failure opens a `ci-failure` issue."
 
 ## Output
