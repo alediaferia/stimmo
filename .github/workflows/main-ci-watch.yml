@@ -12,7 +12,14 @@ name: Main CI watch
 
 on:
   workflow_run:
-    workflows: ["CI", "Release", "Security", "Rates freshness", "Dependabot auto-merge (T0)"]
+    workflows:
+      - "CI"
+      - "Release"
+      - "Release (dependency patch)"
+      - "Release (tag merged release PR)"
+      - "Security"
+      - "Rates freshness"
+      - "Dependabot auto-merge (T0)"
     types: [completed]
 
 permissions:
