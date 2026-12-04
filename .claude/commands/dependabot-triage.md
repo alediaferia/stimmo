@@ -143,17 +143,19 @@ Do not merge them. Verify them, so the owner can decide from the comment alone.
    zone, the euro figures and the verdict between the two servers, and take a screenshot of the
    result page.
 5. `POST /mcp` an `initialize` request to both servers and compare.
-6. **Screenshots, attached to the PR as confirmation.** Every PR left for the owner's decision
-   that was verified in the browser gets screenshots of the merge-result build, taken at
-   1280×900 with `deviceScaleFactor: 2`: home, the estimate result, a zone page with its map, a
-   neighbourhood page, the cost calculator with a query, and a guide. Take them from a server
-   started **without** the private content directory, or with one that holds only a synthetic
-   guide written for the check, never from the production content: the screenshots are
-   published in this public repository. Look at each one before publishing it.
-   Commit them to the orphan branch `claude/dependabot-screenshots`, which is never merged, under
-   `<YYYY-MM-DD>/pr-<N>/`, with a new commit for each run. Then embed them in the triage comment
-   as a table of `raw.githubusercontent.com` images pinned to that commit's SHA, each linking to
-   the full-size file. A PR with no browser-visible change, such as an Action used only in
+6. **Screenshots, linked from the PR as confirmation.** Every PR left for the owner's decision
+   gets screenshots of its merge-result build from the `dependabot-screenshots.yml` workflow,
+   which runs on every Dependabot PR that touches `uv.lock`, `pyproject.toml` or the
+   `Dockerfile`. For any other PR, or to refresh after a rebase, dispatch it with
+   `gh api -X POST repos/alediaferia/stimmo/actions/workflows/dependabot-screenshots.yml/dispatches
+   -f ref=main -f inputs[pr]=<N>`. It runs the app with only the synthetic guide in
+   `scripts/screenshots/`, never the private content, takes home, the estimate result, a zone
+   page with its map, a neighbourhood page, the cost calculator (IT and EN) and the guide at
+   1280×900 with `deviceScaleFactor: 2`, and fails on any non-200 page or app error. Its artifact
+   `screenshots-pr-<N>-<sha>` (with `report.json`) is kept 30 days. Download it and look at each
+   image, then link the run and the artifact from the triage comment, with the head SHA it was
+   taken at. **Never commit screenshots to any branch.** A red screenshot run is a finding: name
+   it in the comment. A PR with no browser-visible change, such as an Action used only in
    `release.yml`, says "no screenshots: the change is not visible in the site" instead.
 
 Set the verdict to "verified locally, ready for your decision" when nothing differs. Otherwise set

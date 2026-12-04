@@ -1,0 +1,97 @@
+name: Dependabot screenshots
+
+# Purpose: browser screenshots of the app on a Dependabot PR (merge result), uploaded as a
+# workflow-run artifact. Step 6 of the factory's Dependabot triage links this artifact from
+# the PR comment. Screenshots are never committed to a branch; artifacts expire after 30 days,
+# so nothing accumulates in the repository.
+#
+# No private content: the app runs against a synthetic guide from scripts/screenshots/, never
+# the stimmo-content repo. No secrets are used. `pull_request` (never `pull_request_target`)
+# so PR code runs with a read-only token.
+
+on:
+  pull_request:
+    paths: [uv.lock, pyproject.toml, Dockerfile]
+  workflow_dispatch:
+    inputs:
+      pr:
+        description: Pull request number to screenshot (merge result)
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: dependabot-screenshots-${{ github.event.pull_request.number || inputs.pr }}
+  cancel-in-progress: true
+
+jobs:
+  screenshots:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      github.event.pull_request.user.login == 'dependabot[bot]'
+    env:
+      # Dispatch input goes through env, never interpolated inside a run script.
+      INPUT_PR: ${{ inputs.pr }}
+      PR_NUMBER: ${{ github.event.pull_request.number || inputs.pr }}
+    steps:
+      - name: Validate PR number
+        if: github.event_name == 'workflow_dispatch'
+        run: |
+          case "$INPUT_PR" in
+            ''|*[!0-9]*) echo "pr must be digits only" >&2; exit 1 ;;
+          esac
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+          # On dispatch, the PR's merge result (what pull_request checks out by default).
+          ref: ${{ github.event_name == 'workflow_dispatch' && format('refs/pull/{0}/merge', inputs.pr) || '' }}
+
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d  # v10.4.0
+        with:
+          enable-cache: true
+      - run: uv sync --frozen --all-extras --dev
+      - run: uv run pybabel compile -d src/stimmo/locale
+
+      - name: Prepare synthetic content
+        run: |
+          mkdir -p "$RUNNER_TEMP/content/guides"
+          cp scripts/screenshots/verifica-rendering.md "$RUNNER_TEMP/content/guides/"
+
+      - name: Start the app
+        run: |
+          STIMMO_CONTENT_DIR="$RUNNER_TEMP/content" STIMMO_PORT=8000 uv run stimmo-web \
+            > "$RUNNER_TEMP/app.log" 2>&1 &
+          for _ in $(seq 60); do
+            code=$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8000/it/ || true)
+            [ "$code" = 200 ] && exit 0
+            sleep 1
+          done
+          echo "app did not become ready" >&2
+          cat "$RUNNER_TEMP/app.log" >&2
+          exit 1
+
+      - name: Install browser
+        run: uv run --with playwright==1.65.3 python -m playwright install --with-deps chromium
+
+      - name: Take screenshots
+        run: |
+          uv run --with playwright==1.65.3 python scripts/screenshots/take_screenshots.py \
+            --base http://127.0.0.1:8000 --out "$RUNNER_TEMP/shots"
+
+      # Also on failure: screenshots of a broken run are the useful ones.
+      - name: Compute artifact name
+        if: always()
+        run: echo "ARTIFACT_NAME=screenshots-pr-${PR_NUMBER}-${GITHUB_SHA::7}" >> "$GITHUB_ENV"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        if: always()
+        with:
+          name: ${{ env.ARTIFACT_NAME }}
+          path: ${{ runner.temp }}/shots
+          retention-days: 30
+          if-no-files-found: error
