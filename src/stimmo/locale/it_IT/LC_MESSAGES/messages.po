@@ -385,22 +385,22 @@ msgstr "senza ristrutturazione"
 #: src/stimmo/web/hub_meta.py:33
 #, python-format
 msgid "%(name)s, Milan: prices per m², no OMI band (%(semester)s)"
-msgstr ""
+msgstr "%(name)s, Milano: prezzi al m², nessuna fascia OMI (%(semester)s)"
 
 #: src/stimmo/web/hub_meta.py:34
 #, python-format
 msgid "%(name)s: prices per m², no OMI band (%(semester)s)"
-msgstr ""
+msgstr "%(name)s: prezzi al m², nessuna fascia OMI (%(semester)s)"
 
 #: src/stimmo/web/hub_meta.py:38
 #, python-format
 msgid "%(name)s, Milan: prices per m² %(band)s (OMI %(semester)s)"
-msgstr ""
+msgstr "%(name)s, Milano: prezzi al m² %(band)s (OMI %(semester)s)"
 
 #: src/stimmo/web/hub_meta.py:39
 #, python-format
 msgid "%(name)s: prices per m² %(band)s (OMI %(semester)s)"
-msgstr ""
+msgstr "%(name)s: prezzi al m² %(band)s (OMI %(semester)s)"
 
 #: src/stimmo/web/hub_meta.py:51
 #, python-format
@@ -408,6 +408,8 @@ msgid ""
 "Home prices in the %(name)s area, Milan: there is no OMI sale quotation "
 "for this zone (%(semester)s)."
 msgstr ""
+"Prezzi delle case nella zona %(name)s, Milano: non esiste quotazione OMI "
+"vendita per questa zona (%(semester)s)."
 
 #: src/stimmo/web/hub_meta.py:58
 #, python-format
@@ -415,6 +417,8 @@ msgid ""
 "Home prices in the %(name)s area, Milan: %(band)s/m², the official OMI "
 "band from Agenzia delle Entrate (%(semester)s)."
 msgstr ""
+"Prezzi delle case nella zona %(name)s, Milano: %(band)s/m², la fascia OMI"
+" ufficiale dell'Agenzia delle Entrate (%(semester)s)."
 
 #: src/stimmo/web/labels.py:43
 msgid "yes"
@@ -3004,11 +3008,11 @@ msgstr "Contesto locale"
 
 #: src/stimmo/web/templates/neighborhood_detail.html:190
 msgid "Before you buy"
-msgstr ""
+msgstr "Prima di acquistare"
 
 #: src/stimmo/web/templates/neighborhood_detail.html:191
 msgid "Guides"
-msgstr ""
+msgstr "Guide"
 
 #: src/stimmo/web/templates/neighborhood_detail.html:203
 msgid "Check a real listing here"
