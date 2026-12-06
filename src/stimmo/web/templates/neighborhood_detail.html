@@ -1,18 +1,18 @@
 {% extends "base.html" %}
-{% block title %}{{ _("%(name)s, Milano — €/m² price guide") % {"name": n.name} }} — stimmo{% endblock %}
+{# hub_title / hub_description are built in web/hub_meta.py (the view passes them in), so the
+   page, the tests and the sitemap's content dates share one definition. #}
+{% block title %}{{ hub_title }}{% endblock %}
 {% block og_meta %}
-{% set _title = _("%(name)s, Milano — €/m² price guide") % {"name": n.name} %}
-{% set _descr = _("Official OMI compravendita €/m² band for %(name)s, Milano — semester %(semester)s, compared to the Milano average and nearby neighborhoods.") % {"name": n.name, "semester": semester} %}
 <meta property="og:type" content="website">
-<meta property="og:title" content="stimmo — {{ _title }}">
-<meta name="description" content="{{ _descr }}">
-<meta property="og:description" content="{{ _descr }}">
+<meta property="og:title" content="{{ hub_title }}">
+<meta name="description" content="{{ hub_description }}">
+<meta property="og:description" content="{{ hub_description }}">
 <meta property="og:image" content="{{ request.base_url }}{{ static_url('og-image.png').lstrip('/') }}">
 <meta property="og:url" content="{{ request.url }}">
 <meta property="og:locale" content="{{ locale }}">
 <meta name="twitter:card" content="summary_large_image">
-<meta name="twitter:title" content="stimmo — {{ _title }}">
-<meta name="twitter:description" content="{{ _descr }}">
+<meta name="twitter:title" content="{{ hub_title }}">
+<meta name="twitter:description" content="{{ hub_description }}">
 <meta name="twitter:image" content="{{ request.base_url }}{{ static_url('og-image.png').lstrip('/') }}">
 {% endblock %}
 {% block json_ld %}
@@ -181,6 +181,20 @@
   {% for para in blurb.split("\n\n") if para.strip() %}
   <p style="color:var(--ink-2);font-size:14.5px;line-height:1.65;margin:{{ '0' if loop.first else '12px 0 0' }}">{{ para.strip() }}</p>
   {% endfor %}
+</div>
+{% endif %}
+
+{% if guide_links %}
+<div class="doc" data-testid="hub-guides">
+  <div class="doc-head">
+    <h2 class="doc-title">{% trans %}Before you buy{% endtrans %}</h2>
+    <span class="doc-eyebrow">§ {% trans %}Guides{% endtrans %}</span>
+  </div>
+  <ul style="margin:0;padding-left:20px;font-size:14px">
+    {% for g in guide_links %}
+    <li><a href="{{ g.url }}">{{ g.h1 }}</a></li>
+    {% endfor %}
+  </ul>
 </div>
 {% endif %}
 

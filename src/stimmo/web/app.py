@@ -70,8 +70,10 @@ from stimmo.models import (
 )
 from stimmo.valuation import engine
 from stimmo.valuation.verdict import HIGH_TOL
+from stimmo.web import content_dates as _content_dates
 from stimmo.web import costs_view as _costs_view
 from stimmo.web import guide_view as _guide_view
+from stimmo.web import hub_meta as _hub_meta
 from stimmo.web import labels as _labels
 from stimmo.web import metrics as _metrics
 from stimmo.web import ogimage as _ogimage
@@ -556,15 +558,10 @@ _STATIC_PAGE_COPY_DATE = date(2026, 8, 25)
 # with a deliberate copy edit to about.html or privacy.html.
 _ABOUT_PRIVACY_COPY_DATE = date(2026, 10, 7)
 
-# zones_index's title/H1/meta description were retargeted at the "omi milano"
-# head term in 2a93fdf ("feat(web): retarget /it/zones for OMI Milano query",
-# 2026-09-01), then again on 2026-09-23 (R6 of that date's SEO review: semester
-# label, quoted-zone count, and the "Cos'è l'OMI" explainer block). Both changes
-# touched only zones_index.html — not zone_detail.html — so this date applies to
-# the index page alone; see _zones_index_lastmod vs. the plain _omi_lastmod used
-# for zone_detail below. Bump this constant again the next time zones_index.html's
-# rendered copy meaningfully changes.
-_ZONES_INDEX_COPY_DATE = date(2026, 9, 23)
+# zones_index and the neighbourhood hubs are not dated by a hand-bumped constant: each declares
+# the files whose bytes determine what it says, and web/content_dates.py records the date each
+# last changed (scripts/stamp_content_dates.py; tests/test_content_dates.py fails until a changed
+# source is stamped). The constant this replaced went stale silently.
 
 
 def _static_lastmod(_params: Mapping[str, str]) -> date | None:
@@ -594,16 +591,11 @@ def _omi_lastmod(_params: Mapping[str, str]) -> date | None:
 
 
 def _zones_index_lastmod(_params: Mapping[str, str]) -> date | None:
-    """SeoRoute.lastmod for zones_index: the later of the OMI data date (its
-    price bands) and _ZONES_INDEX_COPY_DATE (its own title/H1/meta retitle) —
-    whichever actually changed the page's rendered content more recently. Unlike
-    zone_detail, the retitle commit touched this page specifically, so it gets
-    its own supplier instead of sharing _omi_lastmod.
+    """SeoRoute.lastmod for zones_index: the latest recorded change of its sources (its
+    template and the bundled OMI quotations it renders; see web/content_dates.py). Falls back
+    to the bundled semester's start date if the ledger has no record, never to a made-up date.
     """
-    omi_date = _semester_start_date(omi.semester())
-    if omi_date is None:
-        return _ZONES_INDEX_COPY_DATE
-    return max(omi_date, _ZONES_INDEX_COPY_DATE)
+    return _content_dates.page_lastmod("zones_index") or _semester_start_date(omi.semester())
 
 
 def _costs_lastmod(_params: Mapping[str, str]) -> date | None:
@@ -615,21 +607,21 @@ def _costs_lastmod(_params: Mapping[str, str]) -> date | None:
 
 
 def _neighborhood_lastmod(params: Mapping[str, str]) -> date | None:
-    """The neighborhood's own `updated` date from the external content file (see
-    data/neighborhoods.py's Neighborhood.updated), parsed from the params the
-    sitemap already expands neighborhood_detail with (slug_en). Omits <lastmod>
-    (returns None) when the content file predates this field or a neighborhood's
-    entry doesn't carry one — this is the common case today (see CHANGELOG/report:
-    only the first batch has it), and is exactly the "don't know, don't guess" case
-    SeoRoute.lastmod exists to allow.
+    """The later of two dates: the neighborhood's own `updated` from the external content
+    file (see data/neighborhoods.py's Neighborhood.updated; its blurb), and the latest recorded
+    change of what every hub renders (template, title/description module, OMI quotations; see
+    web/content_dates.py). Omits <lastmod> (returns None) only when both are unknown, the
+    "don't know, don't guess" case SeoRoute.lastmod exists to allow.
     """
+    known = [d for d in (_content_dates.page_lastmod("neighborhood_detail"),) if d is not None]
     n = neighborhoods.neighborhood_for_slug(params["slug_en"], "en")
-    if n is None or not n.updated:
-        return None
-    try:
-        return date.fromisoformat(n.updated)
-    except ValueError:
-        return None
+    if n is not None and n.updated:
+        try:
+            known.append(date.fromisoformat(n.updated))
+        except ValueError:
+            # An unparseable `updated` is unknown, not an error: the hub date alone decides.
+            return max(known) if known else None
+    return max(known) if known else None
 
 
 def _guide_lastmod(params: Mapping[str, str]) -> date | None:
@@ -1198,6 +1190,23 @@ def _nearby_neighborhoods(n: neighborhoods.Neighborhood, count: int = 3) -> list
     return [{"neighborhood": other, "eur_m2_mid": mid} for _dist, other, mid in scored[:count]]
 
 
+# The guides a hub links to, in this order: the pillar, then the costs guide.
+_HUB_GUIDE_SLUGS: tuple[str, ...] = (guides.PILLAR_SLUG, _costs_view.COSTS_GUIDE_SLUG)
+
+
+def _hub_guide_links(lang: str) -> list[dict[str, str]]:
+    """`{"url", "h1"}` for each hub guide whose file exists, in `_HUB_GUIDE_SLUGS` order. Empty
+    in English (the guides are Italian only, as for costs_guide_link) and with no guide file.
+    The anchor text is the guide's own h1, which is content, not a UI string."""
+    if lang != "it":
+        return []
+    return [
+        {"url": _guide_path(g.slug), "h1": g.h1}
+        for g in (guides.guide_for_slug(slug) for slug in _HUB_GUIDE_SLUGS)
+        if g is not None
+    ]
+
+
 def _render_neighborhood_detail(request: Request, lang: str, slug: str) -> HTMLResponse:
     _set_locale(request, lang)
     n = neighborhoods.neighborhood_for_slug(slug, lang)
@@ -1207,6 +1216,10 @@ def _render_neighborhood_detail(request: Request, lang: str, slug: str) -> HTMLR
     zone_names = dict(zones.list_zones())
     band = _neighborhood_price_band(n)
     ntn_quarter, ntn_distribution = ntn.latest_bucket_distribution()
+    # <title> and meta description (web/hub_meta.py): the band through the same number
+    # formatter the page body uses, the semester through fmt_semester, both in this locale.
+    band_label = _hub_meta.format_band(_fmt_num(band[0]), _fmt_num(band[1])) if band else None
+    semester_label = fmt_semester(omi.semester())
     return _tpl(
         request,
         "neighborhood_detail.html",
@@ -1233,6 +1246,9 @@ def _render_neighborhood_detail(request: Request, lang: str, slug: str) -> HTMLR
             # linked without being indexed as a thin/near-duplicate page.
             # 2026-09-23 SEO review, R3.
             "noindex": not (n.blurb_it and n.blurb_en),
+            "hub_title": _hub_meta.hub_title(n.name, band_label, semester_label, lang),
+            "hub_description": _hub_meta.hub_description(n.name, band_label, semester_label, lang),
+            "guide_links": _hub_guide_links(lang),
         },
         seo_route="neighborhood_detail",
         seo_params={"slug_it": n.slug_it, "slug_en": n.slug_en},

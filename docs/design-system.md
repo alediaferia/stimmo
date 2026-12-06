@@ -80,6 +80,7 @@ The band gauge on the result page. Column heights and horizontal positions are c
 Added to the same `base.html` `<style>` block (section "Purchase costs"):
 
 - `.costs-summary` — auto-fit grid of `.vstat` figures (closing costs, renovation, total, cash needed) with a mono `.rng` range line under each value; `.vstat.total` takes the accent colour.
+- `table.costs-table` inside `.table-scroll` — the line-by-line breakdown. Rows `tr.grp` (group header) and `tr.sub` (subtotal, `.total` for the grand total). The table has a `min-width` and scrolls sideways on phones rather than squeezing the label column.
 - `.tag` — small mono status chip beside a figure: plain for `statutory` / `typical range`, `.indicative` (amber) for ranges not confirmed current, `.needs_input` (red) when an input is missing. Anything indicative must carry it; do not show an indicative range as a firm number.
 - `details.costs-lines` / `details.costs-adjust` — native, JavaScript-free disclosure for the line table and the assumptions form.
 - `.ltv` — the mortgage % slider (a native `input[type=range]`, progressive enhancement, `hidden` until `static/costs-form.js` runs). `--ltv-frac` (limit / ceiling, from `costs/rates.py`) places the `.ltv-mark` and starts the `--warn-soft` caution zone on the track; `data-zone="caution"` turns the thumb `--warn`; `.ltv-caution` is the amber note shown above the ordinary limit. `.ltv-equiv` is the live `= €…` / `≈ …%` line and `.ltv-error` the client-side validation message (`--bad`).
@@ -91,6 +92,9 @@ Added to the same `base.html` `<style>` block (section "Purchase costs"):
 
 `body::before` injects a faint `repeating-linear-gradient` horizontal hairline pattern every 32 px. This sits at `z-index: 0`; `.app` is at `z-index: 1` to stay above it. If you need to remove the texture for a specific context, set `--tex: 0` on a parent element (not currently wired to any toggle in production).
 
+## Header on phones
+
+At `max-width: 620px` the header no longer fits one row (the four links alone are wider than a 375 px screen, which used to scroll the page sideways). `.topbar-tag` is hidden, `.topbar-nav` becomes `display: contents` so its children join `.topbar-inner`'s wrapping flex row, and `order` puts the wordmark and the language switcher on the first line and the links on the second (`.topbar-inner::after` is the line break); at 320 px the links wrap to a third line. CSS only: no script, no extra markup.
 
 ## Mobile breakpoint
 

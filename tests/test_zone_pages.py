@@ -152,9 +152,10 @@ class TestZonesIndexNoPlaceholderLeakage:
 
 
 class TestZonesIndexTitleConsistency:
-    """Acceptance test 4: title, og:title and JSON-LD name are the same
-    string, the '— stimmo' / 'stimmo — ' affix aside — so they cannot drift
-    apart the way the pre-R6 template's four separately-written copies could."""
+    """Acceptance test 4: title, og:title, twitter:title and JSON-LD name are the
+    same string (only <title> carries the '— stimmo' suffix; the social titles are
+    the bare page title) — so they cannot drift apart the way the pre-R6
+    template's four separately-written copies could."""
 
     @pytest.mark.parametrize("lang", ["it", "en"])
     def test_title_og_title_and_json_ld_name_share_one_core_string(
@@ -165,9 +166,12 @@ class TestZonesIndexTitleConsistency:
         og_title = re.search(r'<meta property="og:title" content="(.*?)">', body).group(1)
         json_ld_name = _json_ld_name_of(body)
 
+        twitter_title = re.search(r'<meta name="twitter:title" content="(.*?)">', body).group(1)
+
         assert title.endswith(" — stimmo")
         core = title[: -len(" — stimmo")]
-        assert og_title == f"stimmo — {core}"
+        assert og_title == core
+        assert twitter_title == core
         assert json_ld_name == core
 
 
