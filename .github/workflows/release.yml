@@ -16,7 +16,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
 
-      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d  # v10.4.0
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951  # v10.4.2
 
       - name: Install dependencies
         run: uv sync --all-groups
@@ -91,7 +91,7 @@ jobs:
       # own parser through it. (The overlay-only setup further down is then redundant, which is
       # harmless.)
       - name: Set up uv
-        uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d  # v10.4.0
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951  # v10.4.2
 
       # Editorial guides (src/stimmo/data/guides.py) are Markdown files in the same private
       # repository, under content/guides/. Only that directory is ever staged; nothing else in
@@ -153,7 +153,7 @@ jobs:
       # through uv. The same installation serves the test run further down.
       - name: Set up uv for the overlay
         if: env.OVERLAY_ENABLED == 'true'
-        uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d  # v10.4.0
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951  # v10.4.2
 
       # Delegates entirely to the overlay repo's own apply entrypoint rather
       # than reimplementing patch application here - it already knows how to
