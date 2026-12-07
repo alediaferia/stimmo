@@ -1,4 +1,4 @@
-FROM ghcr.io/astral-sh/uv:python3.13-bookworm-slim AS builder
+FROM ghcr.io/astral-sh/uv:python3.14-bookworm-slim AS builder
 
 WORKDIR /app
 COPY pyproject.toml README.md LICENSE NOTICE uv.lock ./
@@ -7,10 +7,10 @@ COPY src/ ./src/
 RUN uv sync --frozen --no-dev \
     && uv run --no-dev pybabel compile -d src/stimmo/locale
 
-FROM python:3.13-slim AS runtime
+FROM python:3.14-slim AS runtime
 
 # Two security choices, both for the post-release image scan (security.yml, image-scan):
-# - `apt-get upgrade` pulls Debian security fixes published since the python:3.13-slim tag was
+# - `apt-get upgrade` pulls Debian security fixes published since the python:3.14-slim tag was
 #   last rebuilt upstream. Without it a release can ship a fixed CVE (OpenSSL, zstd: 12-05 scan)
 #   until Docker Hub catches up. Every release builds without a layer cache, so it is always fresh.
 # - pip is removed. The app runs from the uv-built /app/.venv and never calls pip, but pip's
