@@ -7,8 +7,12 @@ name: Security
 #               these workflows. Findings go to the repository's code scanning alerts.
 #   image-scan  weekly, after every release, on demand: known CVEs in the production image
 #               (ghcr.io/alediaferia/stimmo:latest). Fails on a fixable HIGH or CRITICAL.
+#   image-scan-pr  every PR: the same check on the image the PR's Dockerfile builds from the public
+#               tree (no editorial content), so an image fix is proven before it is released.
 # A failure on main, on the schedule or after a release opens a `ci-failure` issue through
-# main-ci-watch.yml; a PR failure shows on the PR.
+# main-ci-watch.yml; a PR failure shows on the PR. The post-release run is the exception: it is
+# dispatched with GITHUB_TOKEN, which starts no `workflow_run` workflow, so main-ci-watch never
+# sees it (on 2026-12-05 a red scan told nobody). The `report` job covers exactly those runs.
 #
 # Public run logs: the image carries private editorial content, so the image scan runs the
 # vulnerability scanner only (no secret or misconfiguration scanners, which can quote file
@@ -111,3 +115,51 @@ jobs:
           ignore-unfixed: true
           exit-code: "1"
           skip-setup-trivy: true
+
+  image-scan-pr:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Build the image from the public tree
+        run: docker build --pull -t stimmo-pr:scan .
+      - name: Fail on a fixable HIGH or CRITICAL vulnerability
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25  # v0.36.0
+        with:
+          image-ref: stimmo-pr:scan
+          scanners: vuln
+          format: table
+          severity: HIGH,CRITICAL
+          ignore-unfixed: true
+          exit-code: "1"
+
+  # Runs dispatched by a workflow with GITHUB_TOKEN (release-tag.yml, release-auto.yml after each
+  # release) are invisible to main-ci-watch.yml, so this job files their `ci-failure` issue with the
+  # same reusable workflow. Every other run stays with main-ci-watch: no run is reported twice.
+  report:
+    needs: [deps-audit, codeql, image-scan]
+    if: >-
+      always() && github.event_name == 'workflow_dispatch' &&
+      github.actor == 'github-actions[bot]'
+    concurrency:
+      group: ci-failure-issue-security
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      issues: write
+      actions: read
+    uses: ./.github/workflows/ci-failure-issue.yml
+    with:
+      workflow: ${{ github.workflow }}
+      conclusion: >-
+        ${{ contains(needs.*.result, 'failure') && 'failure' ||
+            contains(needs.*.result, 'cancelled') && 'cancelled' ||
+            contains(needs.*.result, 'success') && 'success' || 'skipped' }}
+      run-id: ${{ format('{0}', github.run_id) }}
+      run-url: ${{ format('{0}/{1}/actions/runs/{2}', github.server_url, github.repository, github.run_id) }}
+      run-event: ${{ github.event_name }}
+      head-sha: ${{ github.sha }}
+      head-branch: ${{ github.ref_name }}

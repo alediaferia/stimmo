@@ -1,0 +1,102 @@
+name: ci-failure issue
+
+# Reusable: opens, updates or closes the one `ci-failure` issue for a workflow. Called by
+# main-ci-watch.yml for workflows it watches through `workflow_run`, and from inside a workflow
+# whose runs `workflow_run` cannot see. A run started with GITHUB_TOKEN (the post-release
+# Security dispatch in release-tag.yml / release-auto.yml) triggers no `workflow_run` workflow, so
+# on 2026-12-05 a red image scan opened no issue. security.yml's `report` job calls this for those
+# runs only; main-ci-watch keeps every other Security run, so no run is reported twice.
+#
+# Nothing here checks out code or reads run logs; the issue carries the run link, the commit and
+# the names of the failed jobs only, so it is safe in a public repository.
+
+on:
+  workflow_call:
+    inputs:
+      workflow:
+        description: "Workflow name. The issue title is: main CI failing, then the name."
+        type: string
+        required: true
+      conclusion:
+        description: "success closes; failure, timed_out or startup_failure opens or comments; anything else is a no-op."
+        type: string
+        required: true
+      run-id:
+        type: string
+        required: true
+      run-url:
+        type: string
+        required: true
+      run-event:
+        type: string
+        required: true
+      head-sha:
+        type: string
+        required: true
+      head-branch:
+        type: string
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  issue:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      issues: write
+      actions: read
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      GH_REPO: ${{ github.repository }}
+      WORKFLOW: ${{ inputs.workflow }}
+      CONCLUSION: ${{ inputs.conclusion }}
+      RUN_ID: ${{ inputs.run-id }}
+      RUN_URL: ${{ inputs.run-url }}
+      RUN_EVENT: ${{ inputs.run-event }}
+      HEAD_SHA: ${{ inputs.head-sha }}
+      HEAD_BRANCH: ${{ inputs.head-branch }}
+      OWNER: ${{ github.repository_owner }}
+    steps:
+      - name: Open, update or close the ci-failure issue
+        run: |
+          set -euo pipefail
+          title="main CI failing: $WORKFLOW"
+          loop=loop:product
+          [[ "$WORKFLOW" == "Security" ]] && loop=loop:security
+
+          existing=$(gh issue list --label ci-failure --state open --limit 100 --json number,title \
+            --jq "map(select(.title == \"$title\")) | sort_by(.number) | .[0].number // empty")
+
+          case "$CONCLUSION" in
+            success)
+              if [[ -n "$existing" ]]; then
+                gh issue close "$existing" --reason completed \
+                  --comment "Green again: [run $RUN_ID]($RUN_URL) on \`${HEAD_SHA:0:7}\`. Closing."
+                echo "Closed #$existing"
+              fi
+              ;;
+            failure|timed_out|startup_failure)
+              failed=$(gh api "repos/$GH_REPO/actions/runs/$RUN_ID/jobs?per_page=100" \
+                --jq '.jobs[] | select(.conclusion == "failure" or .conclusion == "timed_out") | "- " + .name' || true)
+              body=$(printf '%s\n\n%s\n%s\n%s\n\n%s\n%s\n' \
+                "**$WORKFLOW** ended \`$CONCLUSION\` on \`$HEAD_BRANCH\` (\`${HEAD_SHA:0:7}\`, event \`$RUN_EVENT\`): [run $RUN_ID]($RUN_URL)." \
+                "Failed jobs:" "${failed:-- (none reported)}" "" \
+                "The CI triage task diagnoses this and opens a fix PR. This issue closes on the next green run of $WORKFLOW." "")
+              if [[ -n "$existing" ]]; then
+                gh issue comment "$existing" --body "Still failing. $body"
+                echo "Commented on #$existing"
+              else
+                labels=$(gh label list --limit 200 --json name --jq '.[].name')
+                grep -qxF ci-failure <<< "$labels" || \
+                  gh label create ci-failure --color B60205 --description "A watched workflow is red on main"
+                gh issue create --title "$title" --label ci-failure --label "$loop" --label tier:t1 \
+                  --assignee "$OWNER" --body "$body"
+              fi
+              ;;
+            *)
+              echo "Conclusion '$CONCLUSION': nothing to do."
+              ;;
+          esac
