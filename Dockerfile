@@ -9,9 +9,18 @@ RUN uv sync --frozen --no-dev \
 
 FROM python:3.13-slim AS runtime
 
+# Two security choices, both for the post-release image scan (security.yml, image-scan):
+# - `apt-get upgrade` pulls Debian security fixes published since the python:3.13-slim tag was
+#   last rebuilt upstream. Without it a release can ship a fixed CVE (OpenSSL, zstd: 12-05 scan)
+#   until Docker Hub catches up. Every release builds without a layer cache, so it is always fresh.
+# - pip is removed. The app runs from the uv-built /app/.venv and never calls pip, but pip's
+#   vendored copies of msgpack, urllib3 and setuptools are what the scanner reports as the image's
+#   Python vulnerabilities (pip 26.2.2 in the 12-05 scan); pip-audit on uv.lock cannot see them.
 RUN apt-get update \
+    && apt-get upgrade -y --no-install-recommends \
     && apt-get install -y --no-install-recommends libgeos-c1v5 curl \
-    && rm -rf /var/lib/apt/lists/*
+    && rm -rf /var/lib/apt/lists/* \
+    && python -m pip uninstall -y pip
 
 WORKDIR /app
 COPY --from=builder /app/.venv /app/.venv
