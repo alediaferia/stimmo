@@ -9,6 +9,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 First public release. Milan-only OMI fair-price estimator with FastAPI + Jinja
 front end, OSM amenity counting via Overpass, and Nominatim geocoding.
 
+## v0.25.0 (2026-12-08)
+
+### Feat
+
+- **web**: hub titles/descriptions from the OMI band, hub → guide links, header calculator link (#126)
+
+### Fix
+
+- **security**: patch the production image and alert on a red post-release scan (#127)
+
 ## v0.24.4 (2026-12-05)
 
 ### Fix
