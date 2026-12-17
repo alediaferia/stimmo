@@ -9,8 +9,8 @@ Loop 5 (product improvement) of the software factory, run twice a week by a sche
 `CONTRIBUTING.md`, "How work flows". This run makes sure that **every open Dependabot PR
 leaves the run in a known state**. It assesses each PR's risk itself and merges the low-risk ones
 without asking (step 5). It verifies the medium- and high-risk ones by running the site locally
-(step 6), so the owner hears only about PRs that already carry a full assessment and need a
-yes or no.
+(step 6), merges the medium-risk ones that verification finds identical to `main`, and so the
+owner hears only about PRs that already carry a full assessment and need a yes or no.
 
 Patch updates to Python packages and Docker images are T0 and merge themselves
 (`.github/workflows/dependabot-automerge.yml`). This run handles everything else, and the T0 PRs
@@ -20,8 +20,10 @@ that did not merge.
 
 - Use `gh api` (REST) only. Work on `alediaferia/stimmo`; this repository is public, so nothing
   from `stimmo-growth` or `stimmo-content` goes into a comment, PR or commit here.
-- **Merge only what step 5 rates low risk, and only through its gates.** Never merge a medium-
-  or high-risk PR, a T2 PR or the Python runtime PR from step 9. Never push to `main`, never push
+- **Merge only what step 5 rates low risk, and only through its gates, plus the medium-risk PRs
+  that step 6 verified clean (step 6, "Merging a verified medium-risk PR").** Never merge a
+  high-risk PR, a T2 PR, a PR whose verification found a difference, or the Python runtime PR
+  from step 9. Never push to `main`, never push
   to a `dependabot/*` branch: a push there stops Dependabot from rebasing it, and a fix goes on
   its own branch.
 - Never skip, disable or loosen a test, a check, `pip-audit` or a pinned SHA to get green.
@@ -123,7 +125,8 @@ Dependabot PR conflicted, that is expected: Dependabot rebases it, and the next 
 
 ## 6. Verify the medium- and high-risk ones locally
 
-Do not merge them. Verify them, so the owner can decide from the comment alone.
+Verify them. A high-risk PR is never merged by this run: the owner decides from the comment
+alone. A medium-risk PR that passes verification is merged by this run (see the end of this step).
 
 1. In a worktree of `origin/main` merged with the PR branch, run the checks in step 5, point 2,
    and the `pip-audit` in point 1.
@@ -160,8 +163,23 @@ Do not merge them. Verify them, so the owner can decide from the comment alone.
 
 Set the verdict to "verified locally, ready for your decision" when nothing differs. Otherwise set
 it to "decision needed", with what differs. Put the recommendation (merge, wait, or pin with a
-reason) in the comment. List the PR in the run's summary: these are the only PRs the owner hears
-about.
+reason) in the comment.
+
+**Merging a verified medium-risk PR** (owner's standing instruction, 2026-12-17). Merge it in the
+same run, without asking, when all of these hold:
+
+1. Step 5 rates it medium, not high, and it is not T2.
+2. Points 1–6 above found nothing that differs from `main`, the screenshot run is green, and the
+   recommendation is "merge". A GitHub Action used only in a workflow PR CI never runs is not
+   covered by these checks, so it is not merged here: it stays with the owner, to merge just
+   before a release.
+3. Every gate of step 5 passes at the head SHA.
+4. The verification was done at the current head SHA against the current `main`. A verification
+   from an earlier run still counts if neither has moved since; otherwise verify again.
+
+Merge it exactly as step 5 says (squash, `sha=<head sha>`) and set the verdict to "merged by the
+factory (medium risk, verified in step 6)". List in the run's summary only the PRs this run did
+not merge: those are the only PRs the owner hears about.
 
 ## 7. Fix (red PRs)
 

@@ -46,7 +46,8 @@ rebase stale ones, reviews the release notes against stimmo's own usage and leav
 comment, and opens a fix PR when an update breaks the build. It also rates each PR's risk.
 Low-risk ones (dev-only packages, Actions whose every use ran green in PR CI) it merges itself
 after its gates. Medium- and high-risk ones it verifies by running `main` and the update side by
-side, and leaves them for the maintainer with that evidence. It never merges a T2 PR.
+side; it merges a medium-risk one when nothing differs and every gate passes, and leaves the rest
+for the maintainer with that evidence. It never merges a high-risk or T2 PR.
 
 ## Commit messages
 
