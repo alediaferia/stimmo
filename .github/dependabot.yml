@@ -37,3 +37,8 @@ updates:
       interval: "weekly"
       day: "monday"
     labels: ["dependencies", "loop:security"]
+    # init, analyze and upload-sarif must move together: CodeQL fails a workflow whose
+    # codeql-action steps run different versions, so one-per-PR bumps can never go green (#141).
+    groups:
+      codeql-action:
+        patterns: ["github/codeql-action*"]
