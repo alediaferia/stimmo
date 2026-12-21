@@ -218,11 +218,14 @@ old Python, and the image does not start (#98). Run this step on the first run o
 month, whether or not any Dependabot PR is open.
 
 **Target.** The current runtime is the Python in the `builder` image tag
-(`ghcr.io/astral-sh/uv:python3.X-bookworm-slim`). The target is the next minor, 3.(X+1). Go one
+(`ghcr.io/astral-sh/uv:python3.X-trixie-slim`). The target is the next minor, 3.(X+1). Go one
 minor at a time, never skipping one. Stop at "not yet" unless all of these hold:
 
 1. 3.(X+1) has a final release (not alpha, beta or rc) on python.org, and both images exist:
-   `python:3.(X+1)-slim` and `ghcr.io/astral-sh/uv:python3.(X+1)-bookworm-slim`.
+   `python:3.(X+1)-slim` and `ghcr.io/astral-sh/uv:python3.(X+1)-trixie-slim`. The builder
+   uses the same Debian release as `python:3.(X+1)-slim` (trixie since 3.15: astral publishes
+   no bookworm image for 3.15, and the owner chose trixie on 2026-12-18). If the runtime image
+   ever moves to a newer Debian, move the builder with it in the same PR.
 2. Every runtime dependency in `uv.lock` (`uv export --frozen --no-dev`) has a cp3(X+1) wheel
    for `manylinux` x86_64, or is pure Python or abi3, **either at its locked version or at a
    newer release** that `uv lock --upgrade-package <name>` can reach within the constraints in
