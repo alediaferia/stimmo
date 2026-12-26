@@ -111,7 +111,8 @@ Rate every green PR. A PR that fits two rows takes the higher one.
 1. Every check run at the head SHA succeeded. If the `Security` workflow (`deps-audit`) did not
    run there, because the PR predates it, run the same audit locally on the merge result:
    `uv export --frozen --all-extras --all-groups --no-emit-project --format requirements-txt`, then
-   `uvx pip-audit==2.10.1 --strict --disable-pip --require-hashes -r <file>`.
+   `uvx pip-audit==2.10.1 --strict --disable-pip --require-hashes -r <file>`,
+   plus the `--ignore-vuln` flags `security.yml` carries on `main`, and no others.
 2. `mergeable_state` is `clean`. If the PR changes `uv.lock` and its base is behind `main`, merge
    `origin/main` and the PR branch in a local worktree. Then run `uv sync --frozen --all-extras
    --dev`, `uv run ruff check`, `uv run ruff format --check` and `uv run pytest` there: the PR's
