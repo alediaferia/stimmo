@@ -52,7 +52,14 @@ jobs:
           set -euo pipefail
           uv export --frozen --all-extras --all-groups --no-emit-project \
             --format requirements-txt -o "$RUNNER_TEMP/requirements.txt"
+          # Temporary exception, approved by the owner on 2026-12-26; review by 2027-01-26.
+          # CVE-2026-137940 (GHSA-rr9w-vmjp-9cg9): a crash in Pillow's ImageMath divide/modulo on a
+          # crafted image. Pillow 13.0.0 is the latest release and no fix exists. stimmo is not
+          # exposed: web/ogimage.py only draws on a blank RGB image, and nothing in src/ uses
+          # ImageMath or opens an image file. Remove the flag here and in release-auto.yml once
+          # a fixed Pillow is locked.
           uvx pip-audit==2.10.1 --strict --disable-pip --require-hashes \
+            --ignore-vuln CVE-2026-137940 \
             -r "$RUNNER_TEMP/requirements.txt"
 
   codeql:
