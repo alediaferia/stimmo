@@ -349,6 +349,11 @@ SOURCES: tuple[tuple[str, str], ...] = (
         "testo vigente al 31 dicembre 2026)",
         rates.BONUS_SOURCE_URL,
     ),
+    (
+        "Normattiva — L. 242/2026 (legge di bilancio 2027), art. 1, commi 2 e 19 "
+        "(garanzia Consap fino al 2029, detrazione per le ristrutturazioni 2027)",
+        rates.BUDGET_LAW_2027_URL,
+    ),
 )
 
 

@@ -16,12 +16,13 @@ Rules for this file:
   always rendered as an indicative range, never as a firm number;
 * a figure that is not backed by a cited source is left out rather than guessed.
 
-Re-verify the tax figures after the 2027 budget law and again at year end. Four testi unici
+Re-verify the tax figures after each budget law. The 2027 one (L. 30 dicembre 2026 n. 242) sets the
+2027 renovation-bonus rates and extends the higher Consap guarantee. Four testi unici
 take effect on 2027-01-01 and repeal the provisions they consolidate: D.Lgs. 117/2026 (imposte sui
 redditi), D.Lgs. 10/2026 (IVA), D.Lgs. 123/2025 (registro) and D.Lgs. 141/2026 (adempimenti e
 accertamento). The rules used below read the same in the new texts, renumbered, so no figure
 changes; each comment cites the provision in force until 2026-12-31 and, after "from 2027", its
-successor. The 2027 renovation-bonus rates are provisional until the 2027 budget law is passed.
+successor.
 Statutory figures have no review interval and are never "to be checked" on a line: they change by
 law, so they are tracked by that re-verification (``STATUTORY_AS_OF``). The schedule carries one
 annual reminder for it, due on 15 January of the year after ``STATUTORY_AS_OF``
@@ -286,8 +287,8 @@ MUTUO_FONDIARIO_MAX_LTV_WITH_GUARANTEES_PCT = 100.0
 #           comprensivo degli oneri accessori", above 80 % (DL 25 maggio 2021 n. 73 art. 64 c. 3,
 #           first period, as converted by L. 106/2021; the Consap page says only "nel rispetto
 #           dei limiti ISEE previsti", the figure is that of the norm: CONSAP_DL73_ART64_URL,
-#           consolidated text last updated 2026-02-28). Applications up to 31/12/2027, after
-#           the extensions of the term, the last being L. 30 dicembre 2024 n. 207 art. 1 c. 112;
+#           consolidated text last updated 2026-02-28). Applications up to 31/12/2029, after
+#           the extensions of the term, the last being L. 30 dicembre 2026 n. 242 art. 1 c. 2;
 #   * the €40,000 / €45,000 / €50,000 ISEE figures for 3 / 4 / 5+ children under 21 are ACCESS
 #     limits for large families (the page's list of categories), NOT thresholds for the higher
 #     guarantee: those are rules (a) and (b) above.
@@ -318,7 +319,7 @@ CONSAP_LARGE_FAMILY_ACCESS_ISEE_EUR: tuple[tuple[int, float], ...] = (
     (5, 50_000.0),
 )
 # Last day on which an application can still use the higher guarantee of rule (b).
-CONSAP_VALID_UNTIL = date(2027, 12, 31)
+CONSAP_VALID_UNTIL = date(2029, 12, 31)
 # Same three categories as PRIMA_CASA_EXCLUDED_CATEGORIES, kept as its own constant because the
 # two rules have different legal bases.
 CONSAP_EXCLUDED_CATEGORIES: frozenset[CadastralCategory] = frozenset(
@@ -657,28 +658,39 @@ class BonusRule:
     as_of: date = STATUTORY_AS_OF
 
 
-# The statute itself, as in force on 2026-12-31: DL 63/2013 art. 16 c. 1 as amended by L. 199/2025
-# states the rates of both years (50 / 36 % in 2026, 36 / 30 % in 2027) and the spend cap. The
-# link is pinned to that date (!vig=) so it keeps showing this text after the testo unico repeals
-# the article on 2027-01-01. Re-point it at the act that sets the 2027 rates once the 2027 budget
-# law is known.
+# The statute for 2026, as in force on 2026-12-31: DL 63/2013 art. 16 c. 1 as amended by L. 199/2025
+# states the rates (50 / 36 %) and the spend cap. The link is pinned to that date (!vig=) so it
+# keeps showing this text after the testo unico repeals the article on 2027-01-01.
 BONUS_SOURCE_URL = (
     "https://www.normattiva.it/uri-res/N2Ls?"
     "urn:nir:stato:decreto.legge:2013-06-04;63~art16!vig=2026-12-31"
 )
+# The 2027 budget law: L. 30 dicembre 2026 n. 242 (GU n. 302 of 30-12-2026, S.O. 48/L), art. 1.
+# C. 19 repeals art. 373 of D.Lgs. 117/2026 (TU imposte sui redditi) and inserts art. 360-quater,
+# the 2027 renovation bonus; c. 2 moves the Consap term (CONSAP_VALID_UNTIL). Normattiva's page
+# carries the article as a link to the Gazzetta PDF, where the text was read. Re-point it at
+# D.Lgs. 117/2026 art. 360-quater once Normattiva's consolidated text shows that article.
+BUDGET_LAW_2027_URL = (
+    "https://www.normattiva.it/uri-res/N2Ls?urn:nir:stato:legge:2026-12-30;242~art1"
+)
 
-# 2026: 50 % abitazione principale / 36 % other. 2027 under current law: 36 % / 30 %. Statute: DL
-# 63/2013 art. 16 c. 1 as amended by L. 199/2025; from 2027 D.Lgs. 117/2026 (TU imposte sui redditi)
-# art. 373. A selective 50 % extension of the 2027 rates is possible but unfunded ⚠, so that year
-# is provisional and is labelled as subject to the 2027 budget law.
+# Both years: 50 % on the abitazione principale of an owner or holder of a real right / 36 % other.
+# Statute: for 2026 DL 63/2013 art. 16 c. 1 as amended by L. 199/2025; for 2027 D.Lgs. 117/2026
+# art. 360-quater c. 1, inserted by L. 242/2026 art. 1 c. 19.
 BONUS_RISTRUTTURAZIONE: dict[int, BonusRule] = {
     2026: BonusRule(50, 36, provisional=False, source_url=BONUS_SOURCE_URL),
-    2027: BonusRule(36, 30, provisional=True, source_url=BONUS_SOURCE_URL),
+    2027: BonusRule(
+        50,
+        36,
+        provisional=False,
+        source_url=BUDGET_LAW_2027_URL,
+        as_of=date(2026, 12, 31),
+    ),
 }
 # Spend cap per unit, deducted in equal annual instalments over 10 years. Statute: DL 63/2013
-# art. 16 c. 1 as amended by L. 199/2025; from 2027 D.Lgs. 117/2026 art. 373. The cap on total
-# deductions for incomes above €75k (art. 16-ter TUIR; art. 18 D.Lgs. 117/2026 from 2027) is not
-# modelled: it depends on the buyer's income.
+# art. 16 c. 1 as amended by L. 199/2025; for 2027 D.Lgs. 117/2026 art. 360-quater c. 1 (the cap)
+# and art. 17 (the instalments). The cap on total deductions for incomes above €75k (art. 16-ter
+# TUIR; art. 18 D.Lgs. 117/2026 from 2027) is not modelled: it depends on the buyer's income.
 BONUS_SPEND_CAP_EUR = 96_000.0
 BONUS_INSTALMENT_YEARS = 10
 
