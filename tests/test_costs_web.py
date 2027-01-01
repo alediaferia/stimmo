@@ -4,6 +4,7 @@ the result-page section, the SEO registry entry, the env-gated button and its co
 from __future__ import annotations
 
 import re
+from dataclasses import replace
 from datetime import date, timedelta
 from pathlib import Path
 
@@ -248,12 +249,18 @@ class TestCalculatorPage:
         body = client.get(EN_URL).text
         assert rates.AGENZIA_ENTRATE_GUIDE_URL in body
         assert rates.RENOVATION_SOURCE_URL in body
+        assert rates.BONUS_RISTRUTTURAZIONE[2026].source_url in body
         assert rates.BONUS_RISTRUTTURAZIONE[2027].source_url in body
-        assert "subject to the 2027 budget law" in body
+        assert "subject to the 2027 budget law" not in body
         assert "never subtracted from the totals" in body
         assert "larger extraordinary-maintenance intervention" in body
 
-    def test_provisional_bonus_year_is_labelled(self, client: TestClient):
+    def test_provisional_bonus_year_is_labelled(self, client: TestClient, monkeypatch):
+        monkeypatch.setitem(
+            rates.BONUS_RISTRUTTURAZIONE,
+            2027,
+            replace(rates.BONUS_RISTRUTTURAZIONE[2027], provisional=True),
+        )
         body = client.get(EN_URL).text
         assert "subject to the 2027 budget law" in body
 
@@ -431,7 +438,7 @@ class TestMortgageLtvPage:
         assert "under two separate rules" in method
         assert "whatever the size of the loan relative to the price" in method
         assert "above 80% of the purchase price including accessory costs" in method
-        assert "for applications up to December 31, 2027" in method
+        assert "for applications up to December 31, 2029" in method
         assert "for large families)" not in method
         # Applicant and property conditions.
         assert "must not own another home, including abroad" in method
@@ -996,8 +1003,8 @@ class TestLabels:
         consap = labels.render_cost_note(ltv["consap_fund"], "en_US")
         for fact in ("€250,000", "50%", "80%", "€40,000", "A/1, A/8 or A/9"):
             assert fact in consap, fact
-        assert "December 31, 2027" in consap
-        assert "31 dicembre 2027" in labels.render_cost_note(ltv["consap_fund"], "it_IT")
+        assert "December 31, 2029" in consap
+        assert "31 dicembre 2029" in labels.render_cost_note(ltv["consap_fund"], "it_IT")
 
     def test_the_consap_note_states_what_the_official_page_states(self):
         """https://www.consap.it/fondo-prima-casa/ (updated 30 September 2026): access is reserved
@@ -1022,7 +1029,7 @@ class TestLabels:
         assert "can be raised to 80%" in text
         assert "for the disability categories with an ISEE of at most €40,000" in text
         assert "above 80% of the purchase price including accessory costs" in text
-        assert "with an ISEE of at most €40,000 (applications until December 31, 2027)" in text
+        assert "with an ISEE of at most €40,000 (applications until December 31, 2029)" in text
         # The access limits of the large families are not presented as guarantee thresholds.
         assert "€45,000" not in text and "€50,000" not in text
         assert "for large families)" not in text
@@ -1733,11 +1740,12 @@ class TestBonusCitations:
         assert "16-ter" in body and "117/2026" in body
         assert "from 2027" not in body
 
-    def test_the_bonus_sources_are_the_statute_and_the_ade_guide(self):
+    def test_the_bonus_sources_are_the_statutes_and_the_ade_guide(self):
         titles = dict((url, title) for title, url in costs_view.SOURCES)
         assert rates.BONUS_SOURCE_URL in titles
         assert rates.AGENZIA_ENTRATE_RENOVATION_GUIDE_URL in titles
         assert titles[rates.BONUS_SOURCE_URL].startswith("Normattiva")
+        assert titles[rates.BONUS_2027_SOURCE_URL].startswith("Normattiva")
         assert titles[rates.AGENZIA_ENTRATE_RENOVATION_GUIDE_URL].startswith(
             "Agenzia delle Entrate"
         )
@@ -1762,8 +1770,9 @@ class TestBonusCitations:
         body = client.get(f"{EN_URL}?{_BIG}").text
         rows = [r for r in re.findall(r"<tr>.*?</tr>", body, re.S) if "Bonus ristrutturazione" in r]
         assert len(rows) == 2  # works paid in 2026 and in 2027
-        for row in rows:
-            assert rates.BONUS_SOURCE_URL in row
+        for row, year in zip(rows, (2026, 2027), strict=True):
+            assert str(year) in row
+            assert rates.BONUS_RISTRUTTURAZIONE[year].source_url in row
 
 
 class TestNotIncludedLine:

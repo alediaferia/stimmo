@@ -452,21 +452,31 @@ class TestBonus:
     def test_rates_by_payment_year_main_residence(self):
         bonus = self._bonus()
         assert bonus[2026].params["rate_pct"] == 50
-        assert bonus[2027].params["rate_pct"] == 36
-        # 50 % and 36 % of the renovation subtotal (71,760).
+        assert bonus[2027].params["rate_pct"] == 50
+        # 50 % of the renovation subtotal (71,760) in both years.
         assert bonus[2026].central_eur == pytest.approx(35_880)
-        assert bonus[2027].central_eur == pytest.approx(25_833.60)
+        assert bonus[2027].central_eur == pytest.approx(35_880)
 
     def test_other_homes_get_the_lower_rates(self):
         bonus = self._bonus(prima_casa=False)
         assert bonus[2026].params["rate_pct"] == 36
-        assert bonus[2027].params["rate_pct"] == 30
+        assert bonus[2027].params["rate_pct"] == 36
 
-    def test_2027_is_provisional_and_labelled_so(self):
+    def test_both_years_are_statutory(self):
+        bonus = self._bonus()
+        for year in (2026, 2027):
+            assert bonus[year].params["provisional"] is False
+            assert bonus[year].status is CostStatus.STATUTORY
+
+    def test_a_provisional_year_is_indicative_and_labelled_so(self, monkeypatch):
+        monkeypatch.setitem(
+            rates.BONUS_RISTRUTTURAZIONE,
+            2027,
+            replace(rates.BONUS_RISTRUTTURAZIONE[2027], provisional=True),
+        )
         bonus = self._bonus()
         assert bonus[2027].params["provisional"] is True
         assert bonus[2027].status is CostStatus.INDICATIVE
-        assert bonus[2026].params["provisional"] is False
         assert bonus[2026].status is CostStatus.STATUTORY
 
     def test_spend_cap_and_ten_years(self):
@@ -658,17 +668,20 @@ class TestSourceHygiene:
     def test_the_helper_finds_the_urls_the_guard_is_about(self):
         found = _rates_source_urls()
         assert len(found) >= 15
-        assert found["BONUS_RISTRUTTURAZIONE[2027]"] == rates.BONUS_SOURCE_URL
+        assert found["BONUS_RISTRUTTURAZIONE[2027]"] == rates.BONUS_2027_SOURCE_URL
         assert found["MORTGAGE_RATE_AVERAGE"] == rates.MORTGAGE_RATE_SOURCE_URL
 
     def test_no_source_in_rates_py_is_a_property_portal(self):
         offenders = {n: u for n, u in _rates_source_urls().items() if _on(u, _PORTAL_DOMAINS)}
         assert offenders == {}
 
-    def test_the_bonus_cites_the_statute_pinned_to_its_last_day_in_force(self):
+    def test_each_bonus_year_cites_its_own_statute(self):
         assert rates.BONUS_RISTRUTTURAZIONE.keys() == {2026, 2027}
-        for rule in rates.BONUS_RISTRUTTURAZIONE.values():
-            assert rule.source_url == rates.BONUS_SOURCE_URL
+        assert rates.BONUS_RISTRUTTURAZIONE[2026].source_url == rates.BONUS_SOURCE_URL
+        assert rates.BONUS_RISTRUTTURAZIONE[2027].source_url == rates.BONUS_2027_SOURCE_URL
+        assert _on(rates.BONUS_2027_SOURCE_URL, ("normattiva.it",))
+        assert "legge:2026-12-30;242~art1" in rates.BONUS_2027_SOURCE_URL
+        # 2026 is pinned to the last day in force of the article the testo unico repeals.
         url = rates.BONUS_SOURCE_URL
         assert _on(url, ("normattiva.it",))
         assert "decreto.legge:2013-06-04;63~art16" in url
@@ -692,7 +705,7 @@ class TestSourceHygiene:
         assert {ln.code for ln in checked} >= {"registro_tax", "renovation_vat", "renovation_bonus"}
         for ln in checked:
             assert ln.source_url and _on(ln.source_url, _PRIMARY_DOMAINS), ln.code
-        # The 2026 and 2027 bonus rows both cite the statute.
+        # There is a bonus row for both 2026 and 2027.
         assert {ln.params["year"] for ln in b.lines if ln.code == "renovation_bonus"} == {
             2026,
             2027,
@@ -873,7 +886,7 @@ class TestLtvNotes:
             "disability_isee_eur": 40_000,
             "isee_eur": 40_000,
             "min_ltv_pct": 80,
-            "valid_until": "2027-12-31",
+            "valid_until": "2029-12-31",
         }
 
     def test_consap_needs_the_ltv_to_be_above_80_percent(self):
@@ -898,8 +911,8 @@ class TestLtvNotes:
         assert not self._consap(price_eur=300_000, mortgage_ltv_pct=None, mortgage_eur=250_001)
 
     def test_consap_ends_on_its_expiry_date(self):
-        assert self._consap(as_of=date(2027, 12, 31))
-        assert not self._consap(as_of=date(2028, 1, 1))
+        assert self._consap(as_of=date(2029, 12, 31))
+        assert not self._consap(as_of=date(2030, 1, 1))
         assert self._consap(as_of=None)  # no clock: the pure calculation shows the rule
 
     def test_consap_is_only_ever_mentioned_together_with_the_limit_note(self):
@@ -953,7 +966,8 @@ class TestLtvRulesContract:
         assert rates.CONSAP_GUARANTEE_PCT == 50
         assert rates.CONSAP_MAX_LOAN_EUR == 250_000
         assert rates.CONSAP_ENHANCED_GUARANTEE_PCT == 80
-        assert rates.CONSAP_VALID_UNTIL == date(2027, 12, 31)
+        # The term is set by law (L. 30 dicembre 2026 n. 242 art. 1 c. 2), not by the page.
+        assert rates.CONSAP_VALID_UNTIL == date(2029, 12, 31)
         assert rates.CONSAP_DISABILITY_CATEGORIES_FROM == date(2026, 8, 3)
 
     def test_consap_higher_guarantee_rules_are_the_two_of_the_norms(self):

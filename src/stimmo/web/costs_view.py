@@ -349,6 +349,11 @@ SOURCES: tuple[tuple[str, str], ...] = (
         "testo vigente al 31 dicembre 2026)",
         rates.BONUS_SOURCE_URL,
     ),
+    (
+        "Normattiva — L. 30 dicembre 2026 n. 242, art. 1, comma 19 (detrazione per le "
+        "ristrutturazioni edilizie, spese 2027)",
+        rates.BONUS_2027_SOURCE_URL,
+    ),
 )
 
 
